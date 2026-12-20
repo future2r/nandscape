@@ -38,7 +38,8 @@ public final class Editor {
             Map.entry(PrimitiveType.CLOCK, "y"), Map.entry(PrimitiveType.CONSTANT, "k"),
             Map.entry(PrimitiveType.LED, "d"), Map.entry(PrimitiveType.SEVEN_SEGMENT, "ds"),
             Map.entry(PrimitiveType.INPUT_PIN, "p"), Map.entry(PrimitiveType.OUTPUT_PIN, "p"),
-            Map.entry(PrimitiveType.NOTE, "t"), Map.entry(PrimitiveType.PROBE, "tp"));
+            Map.entry(PrimitiveType.NOTE, "t"), Map.entry(PrimitiveType.PROBE, "tp"),
+            Map.entry(PrimitiveType.TRAFFIC_LIGHT, "tl"), Map.entry(PrimitiveType.POWER_ON_RESET, "por"));
     private static final String INSTANCE_PREFIX = "x";
     private static final String JUNCTION_PREFIX = "j";
     private static final String PIN_NAME = "name";

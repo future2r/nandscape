@@ -1,0 +1,151 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<nandscape version="1" main="main">
+    <circuit id="main" name="Pedestrian traffic light">
+        <component id="bt1" type="button" x="0" y="0"/>
+        <component id="por1" type="power-on-reset" x="0" y="6"/>
+        <component id="y1" type="clock" x="0" y="12"/>
+        <component id="o1" type="or" x="11" y="4"/>
+        <component id="x1" type="lib:rs-latch-nor" x="22" y="0"/>
+        <component id="n1" type="not" x="34" y="6"/>
+        <component id="o2" type="or" x="45" y="0"/>
+        <component id="x2" type="lib:counter-3bit-sync" x="57" y="0"/>
+        <component id="x3" type="lib:traffic-light-decoder" x="72" y="0"/>
+        <component id="tp1" type="probe" x="72" y="50">
+            <property name="name" value="C"/>
+        </component>
+        <component id="tp2" type="probe" x="72" y="53">
+            <property name="name" value="Q0"/>
+            <property name="group" value="state"/>
+            <property name="bit" value="0"/>
+        </component>
+        <component id="tp3" type="probe" x="72" y="56">
+            <property name="name" value="Q1"/>
+            <property name="group" value="state"/>
+            <property name="bit" value="1"/>
+        </component>
+        <component id="tp4" type="probe" x="72" y="59">
+            <property name="name" value="Q2"/>
+            <property name="group" value="state"/>
+            <property name="bit" value="2"/>
+        </component>
+        <component id="x4" type="lib:register-5" x="87" y="0"/>
+        <component id="tp5" type="probe" x="87" y="50">
+            <property name="name" value="G1"/>
+        </component>
+        <component id="tl1" type="traffic-light" x="103" y="0"/>
+        <component id="tl2" type="traffic-light" x="103" y="10">
+            <property name="lamps" value="2"/>
+        </component>
+        <junction id="j1" x="55" y="63"/>
+        <junction id="j2" x="8" y="7"/>
+        <junction id="j3" x="70" y="64"/>
+        <junction id="j4" x="53" y="64"/>
+        <junction id="j5" x="69" y="5"/>
+        <junction id="j6" x="68" y="7"/>
+        <junction id="j7" x="67" y="9"/>
+        <junction id="j8" x="83" y="5"/>
+        <junction id="j9" x="100" y="13"/>
+        <wire from="bt1.Y" to="x1.S"/>
+        <wire from="por1.Y" to="j2"/>
+        <wire from="j2" to="j1">
+            <point x="8" y="63"/>
+        </wire>
+        <wire from="j2" to="o1.B"/>
+        <wire from="j1" to="x4.R">
+            <point x="85" y="63"/>
+            <point x="85" y="13"/>
+        </wire>
+        <wire from="j1" to="x2.R">
+            <point x="55" y="5"/>
+        </wire>
+        <wire from="y1.Y" to="j4">
+            <point x="7" y="14"/>
+            <point x="7" y="64"/>
+        </wire>
+        <wire from="j4" to="x2.C">
+            <point x="53" y="1"/>
+        </wire>
+        <wire from="j4" to="j3"/>
+        <wire from="j3" to="x4.C">
+            <point x="84" y="64"/>
+            <point x="84" y="11"/>
+        </wire>
+        <wire from="j3" to="tp1.A">
+            <point x="70" y="51"/>
+        </wire>
+        <wire from="o1.Y" to="x1.R">
+            <point x="20" y="6"/>
+            <point x="20" y="3"/>
+        </wire>
+        <wire from="x1.Q" to="o2.A"/>
+        <wire from="n1.Y" to="o2.B">
+            <point x="43" y="8"/>
+            <point x="43" y="3"/>
+        </wire>
+        <wire from="o2.Y" to="x2.E">
+            <point x="54" y="2"/>
+            <point x="54" y="3"/>
+        </wire>
+        <wire from="x2.Q0" to="j5">
+            <point x="69" y="1"/>
+        </wire>
+        <wire from="j5" to="tp2.A">
+            <point x="69" y="54"/>
+        </wire>
+        <wire from="j5" to="x3.Q0"/>
+        <wire from="x2.Q1" to="j6">
+            <point x="68" y="3"/>
+        </wire>
+        <wire from="j6" to="tp3.A">
+            <point x="68" y="57"/>
+        </wire>
+        <wire from="j6" to="x3.Q1"/>
+        <wire from="x2.Q2" to="j7">
+            <point x="67" y="5"/>
+        </wire>
+        <wire from="j7" to="tp4.A">
+            <point x="67" y="60"/>
+        </wire>
+        <wire from="j7" to="x3.Q2"/>
+        <wire from="x3.R1" to="x4.D0"/>
+        <wire from="x3.Y1" to="x4.D1"/>
+        <wire from="x3.G1" to="j8"/>
+        <wire from="j8" to="x4.D2"/>
+        <wire from="j8" to="tp5.A">
+            <point x="83" y="51"/>
+        </wire>
+        <wire from="x3.R2" to="x4.D3"/>
+        <wire from="x3.G2" to="x4.D4"/>
+        <wire from="n1.A" to="x3.Z">
+            <point x="32" y="8"/>
+            <point x="32" y="65"/>
+            <point x="82" y="65"/>
+            <point x="82" y="11"/>
+        </wire>
+        <wire from="x4.Q0" to="tl1.R">
+            <point x="97" y="3"/>
+            <point x="97" y="1"/>
+        </wire>
+        <wire from="x4.Q1" to="tl1.Y">
+            <point x="98" y="5"/>
+            <point x="98" y="3"/>
+        </wire>
+        <wire from="x4.Q2" to="tl1.G">
+            <point x="99" y="7"/>
+            <point x="99" y="5"/>
+        </wire>
+        <wire from="x4.Q3" to="tl2.R">
+            <point x="101" y="9"/>
+            <point x="101" y="11"/>
+        </wire>
+        <wire from="o1.A" to="j9">
+            <point x="9" y="5"/>
+            <point x="9" y="66"/>
+            <point x="100" y="66"/>
+        </wire>
+        <wire from="x4.Q4" to="j9">
+            <point x="100" y="11"/>
+        </wire>
+        <wire from="j9" to="tl2.G"/>
+    </circuit>
+</nandscape>

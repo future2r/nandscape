@@ -57,12 +57,20 @@ public enum PrimitiveType {
     NOTE("note"),
 
     /// A measuring point of the logic analyzer: reads `A` and shows its net as a row in the analyzer.
-    PROBE("probe");
+    PROBE("probe"),
+
+    /// A traffic light: one housing with the lamps `R`, `Y` and `G`, or `R` and `G` with two lamps.
+    TRAFFIC_LIGHT("traffic-light"),
+
+    /// A power-on reset: drives `Y` with 1 for the first 100 ticks after power-up, then with 0.
+    POWER_ON_RESET("power-on-reset");
 
     /// The names of the gate inputs, in order.
     private static final List<String> GATE_INPUTS = List.of("A", "B", "C", "D");
 
     /// The inputs of the 7-segment display.
+    private static final List<String> LAMPS = List.of("R", "Y", "G");
+    private static final List<String> TWO_LAMPS = List.of("R", "G");
     private static final List<String> SEGMENTS = List.of("a", "b", "c", "d", "e", "f", "g", "dp");
 
     private final String id;
@@ -102,14 +110,15 @@ public enum PrimitiveType {
 
     /// Returns the input pins of a component of this type.
     ///
-    /// @param inputs the number of inputs of a gate; ignored for other types
+    /// @param inputs the number of inputs of a gate or of lamps of a traffic light; ignored for other types
     /// @return the pin names, from top to bottom
     public List<String> inputs(final int inputs) {
         return switch (this) {
             case NOT, LED, OUTPUT_PIN, PROBE -> List.of("A");
             case AND, OR, NAND, NOR, XOR -> GATE_INPUTS.subList(0, Math.clamp(inputs, 2, GATE_INPUTS.size()));
             case SEVEN_SEGMENT -> SEGMENTS;
-            case SWITCH, BUTTON, CLOCK, CONSTANT, INPUT_PIN, NOTE -> List.of();
+            case TRAFFIC_LIGHT -> inputs == 2 ? TWO_LAMPS : LAMPS;
+            case SWITCH, BUTTON, CLOCK, CONSTANT, INPUT_PIN, NOTE, POWER_ON_RESET -> List.of();
         };
     }
 
@@ -118,8 +127,9 @@ public enum PrimitiveType {
     /// @return the pin names
     public List<String> outputs() {
         return switch (this) {
-            case NOT, AND, OR, NAND, NOR, XOR, SWITCH, BUTTON, CLOCK, CONSTANT, INPUT_PIN -> List.of("Y");
-            case LED, SEVEN_SEGMENT, OUTPUT_PIN, NOTE, PROBE -> List.of();
+            case NOT, AND, OR, NAND, NOR, XOR, SWITCH, BUTTON, CLOCK, CONSTANT, INPUT_PIN, POWER_ON_RESET ->
+                List.of("Y");
+            case LED, SEVEN_SEGMENT, OUTPUT_PIN, NOTE, PROBE, TRAFFIC_LIGHT -> List.of();
         };
     }
 }

@@ -42,6 +42,7 @@ import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import name.ulbricht.nandscape.NandscapeApp;
 import name.ulbricht.nandscape.io.ProjectReader;
 import name.ulbricht.nandscape.library.BuiltInLibrary;
+import name.ulbricht.nandscape.library.Examples;
 import name.ulbricht.nandscape.model.Component;
 import name.ulbricht.nandscape.model.Endpoint;
 import name.ulbricht.nandscape.settings.Appearance;
@@ -169,7 +170,7 @@ class MainViewTest {
                     }
                 }
             }
-            assertEquals(29, count);
+            assertEquals(34, count);
             return null;
         });
     }
@@ -311,6 +312,29 @@ class MainViewTest {
                 final var board = window.viewModel.board();
                 board.place(Component.LIBRARY_PREFIX + id, 0, 0);
                 board.openSelection();
+                window.layout();
+                window.loader.<MainViewController>getController().getBoardView().fit();
+                return window.scene.snapshot(null);
+            });
+            write(image, folder.resolve(id + ".png"));
+        }
+    }
+
+    /// Renders every example, run for a few clock edges, into a folder: `-Dscreenshot.examples=target/examples`.
+    @Test
+    @EnabledIfSystemProperty(named = "screenshot.examples", matches = ".+")
+    void renderExamples() throws Exception {
+        final var folder = Path.of(System.getProperty("screenshot.examples"));
+        Files.createDirectories(folder);
+        for (final var id : Examples.IDS) {
+            final var image = onFxThread(() -> {
+                final var window = new Window();
+                window.viewModel.openExample(id);
+                final var board = window.viewModel.board();
+                board.analyzer().visibleProperty().set(true);
+                for (var step = 0; step < 7; step++) {
+                    board.step();
+                }
                 window.layout();
                 window.loader.<MainViewController>getController().getBoardView().fit();
                 return window.scene.snapshot(null);

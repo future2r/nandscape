@@ -1,5 +1,6 @@
 package name.ulbricht.nandscape.edit;
 
+import java.util.List;
 import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
@@ -58,6 +59,16 @@ class PropertyTest {
         assertFalse(Property.NAME.accepts("Q 0"));
         assertFalse(Property.NAME.accepts("a.b"));
         assertTrue(Property.TEXT.accepts("Any text. Really."));
+    }
+
+    @Test
+    void aTrafficLightHasTwoOrThreeLamps() {
+        assertTrue(Property.LAMPS.appliesTo(PrimitiveType.TRAFFIC_LIGHT));
+        assertEquals(Optional.of("2"), Property.LAMPS.normalize("2"));
+        assertEquals(Optional.empty(), Property.LAMPS.normalize("4"));
+        assertEquals(List.of("R", "G"), PrimitiveType.TRAFFIC_LIGHT.inputs(2));
+        assertEquals(List.of("R", "Y", "G"), PrimitiveType.TRAFFIC_LIGHT.inputs(3));
+        assertEquals(List.of("Y"), PrimitiveType.POWER_ON_RESET.outputs());
     }
 
     @Test

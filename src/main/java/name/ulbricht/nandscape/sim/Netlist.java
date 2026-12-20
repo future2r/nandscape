@@ -169,6 +169,16 @@ public final class Netlist {
             return add(new Primitive.Clock(path, net(output), frequency));
         }
 
+        /// Adds a power-on reset.
+        ///
+        /// @param path     the hierarchical path
+        /// @param output   the name of the output net
+        /// @param duration how long the output stays 1, in ticks
+        /// @return this builder
+        public Builder pulse(final String path, final String output, final long duration) {
+            return add(new Primitive.Pulse(path, net(output), duration));
+        }
+
         /// Adds a primitive whose nets were created by this builder.
         ///
         /// @param primitive the primitive

@@ -66,6 +66,14 @@ public record Footprint(int width, int height, List<Pad> pads) {
         return new Footprint(CHIP_WIDTH, PITCH * rows, pads(inputs, outputs, CHIP_WIDTH));
     }
 
+    /// Returns the number of lamps a traffic light has.
+    ///
+    /// @param component the traffic light
+    /// @return 2 or 3, from its property
+    public static int lamps(final Component component) {
+        return component.property("lamps").orElse("3").strip().equals("2") ? 2 : 3;
+    }
+
     /// Returns the number of inputs a gate has.
     ///
     /// @param component the gate
@@ -94,6 +102,15 @@ public record Footprint(int width, int height, List<Pad> pads) {
             case CONSTANT -> new Footprint(3, 2, List.of(new Pad("Y", 3, 1, true)));
             case LED -> new Footprint(3, 2, List.of(new Pad("A", 0, 1, false)));
             case PROBE -> new Footprint(3, 2, List.of(new Pad("A", 0, 1, false)));
+            case POWER_ON_RESET -> new Footprint(4, 2, List.of(new Pad("Y", 4, 1, true)));
+            case TRAFFIC_LIGHT -> {
+                final var lamps = type.inputs(lamps(component));
+                final var pads = new ArrayList<Pad>();
+                for (var index = 0; index < lamps.size(); index++) {
+                    pads.add(new Pad(lamps.get(index), 0, 1 + PITCH * index, false));
+                }
+                yield new Footprint(4, PITCH * lamps.size(), pads);
+            }
             case OUTPUT_PIN -> new Footprint(4, 2, List.of(new Pad("A", 0, 1, false)));
             case SEVEN_SEGMENT -> {
                 final var inputs = type.inputs(0);

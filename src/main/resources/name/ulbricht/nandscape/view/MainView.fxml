@@ -48,6 +48,13 @@
                         <MenuItem text="%example.nor-latch" userData="nor-latch" onAction="#handleExample" />
                         <MenuItem text="%example.adder-with-switches" userData="adder-with-switches"
                             onAction="#handleExample" />
+                        <MenuItem text="%example.traffic-light" userData="traffic-light" onAction="#handleExample" />
+                        <SeparatorMenuItem />
+                        <MenuItem text="%example.glitch-ripple" userData="glitch-ripple" onAction="#handleExample" />
+                        <MenuItem text="%example.glitch-synchronous" userData="glitch-synchronous"
+                            onAction="#handleExample" />
+                        <MenuItem text="%example.glitch-register" userData="glitch-register"
+                            onAction="#handleExample" />
                     </Menu>
                     <SeparatorMenuItem />
                     <MenuItem text="%menu.file.save" onAction="#handleSave" accelerator="Shortcut+S" />
@@ -154,7 +161,9 @@
                         <Label text="%palette.button" userData="button" styleClass="palette-item" />
                         <Label text="%palette.clock" userData="clock" styleClass="palette-item" />
                         <Label text="%palette.constant" userData="constant" styleClass="palette-item" />
+                        <Label text="%palette.powerOnReset" userData="power-on-reset" styleClass="palette-item" />
                         <Label text="%palette.led" userData="led" styleClass="palette-item" />
+                        <Label text="%palette.trafficLight" userData="traffic-light" styleClass="palette-item" />
                         <Label text="%palette.sevenSegment" userData="seven-segment" styleClass="palette-item" />
                         <Label text="%palette.probe" userData="probe" styleClass="palette-item" />
                         <Label text="%palette.inputPin" userData="input-pin" styleClass="palette-item" />
@@ -177,6 +186,11 @@
                         <Label text="%library.counter-4bit" userData="lib:counter-4bit" styleClass="palette-item" />
                         <Label text="%library.decade-counter" userData="lib:decade-counter" styleClass="palette-item" />
                         <Label text="%library.bcd-to-7seg" userData="lib:bcd-to-7seg" styleClass="palette-item" />
+                        <Label text="%library.counter-3bit-sync" userData="lib:counter-3bit-sync"
+                            styleClass="palette-item" />
+                        <Label text="%library.register-5" userData="lib:register-5" styleClass="palette-item" />
+                        <Label text="%library.traffic-light-decoder" userData="lib:traffic-light-decoder"
+                            styleClass="palette-item" />
                     </VBox>
                 </TitledPane>
                 <TitledPane fx:id="projectCircuitsGroup" text="%palette.project">
@@ -216,6 +230,10 @@
                 <VBox fx:id="nameRow" styleClass="property-row">
                     <Label text="%properties.name" />
                     <TextField fx:id="nameField" />
+                </VBox>
+                <VBox fx:id="lampsRow" styleClass="property-row">
+                    <Label text="%properties.lamps" />
+                    <TextField fx:id="lampsField" />
                 </VBox>
                 <VBox fx:id="groupRow" styleClass="property-row">
                     <Label text="%properties.group" />

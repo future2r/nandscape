@@ -867,6 +867,8 @@ public final class BoardView extends Region {
                 case INPUT_PIN, OUTPUT_PIN -> drawHeader(g, component, footprint, type.get());
                 case NOTE -> drawNote(g, component, footprint);
                 case PROBE -> drawProbe(g, component);
+                case TRAFFIC_LIGHT -> drawTrafficLight(g, component);
+                case POWER_ON_RESET -> drawPowerOnReset(g, component);
                 default -> throw new IllegalStateException(type.get().name());
             }
         }
@@ -1031,6 +1033,58 @@ public final class BoardView extends Region {
         text(g, one ? "+5V" : "GND", component.x() + 1.2, component.y() + 1, 0.8, this.silkscreenColor,
                 TextAlignment.CENTER, true);
         lead(g, component.x() + 2.4, component.y() + 1, component.x() + 3, component.y() + 1);
+    }
+
+    /// A traffic light: lamps one above the other in a dark housing, each with a hood, lit while its input is 1.
+    private void drawTrafficLight(final GraphicsContext g, final Component component) {
+        final var x = component.x();
+        final var y = component.y();
+        final var lamps = PrimitiveType.TRAFFIC_LIGHT.inputs(Footprint.lamps(component));
+        for (var index = 0; index < lamps.size(); index++) {
+            lead(g, x, y + 1 + 2 * index, x + 1, y + 1 + 2 * index);
+        }
+        molded(g, x + 1, y + 0.1, 3, 2 * lamps.size() - 0.2, 0.5, color(this.chipColor));
+        final var r = 0.72 * scale();
+        for (var index = 0; index < lamps.size(); index++) {
+            final var pin = lamps.get(index);
+            final var on = value(new Endpoint.PinEnd(component.id(), pin)) == Logic.ONE;
+            final var base = color(switch (pin) {
+                case "R" -> this.redColor;
+                case "Y" -> this.yellowColor;
+                default -> this.greenColor;
+            });
+            final var cx = px(x + 2.5);
+            final var cy = py(y + 1 + 2 * index);
+            if (on) {
+                g.setFill(base.deriveColor(0, 1, 1, 0.3));
+                g.fillOval(cx - r * 1.6, cy - r * 1.6, 3.2 * r, 3.2 * r);
+            }
+            g.setFill(on ? base : base.deriveColor(0, 1, 0.3, 1));
+            g.fillOval(cx - r, cy - r, 2 * r, 2 * r);
+            g.setFill(Color.WHITE.deriveColor(0, 1, 1, on ? 0.6 : 0.2));
+            g.fillOval(cx - 0.55 * r, cy - 0.65 * r, 0.6 * r, 0.6 * r);
+            // the hood above the lamp
+            g.setStroke(Color.BLACK.deriveColor(0, 1, 1, 0.6));
+            g.setLineWidth(Math.max(1, 0.12 * scale()));
+            g.strokeArc(cx - r * 1.15, cy - r * 1.15, 2.3 * r, 2.3 * r, 20, 140, ArcType.OPEN);
+        }
+        if (!this.glyph) {
+            text(g, component.id().toUpperCase(Locale.ROOT), x + 4.4, y + 1, 0.75, this.silkscreenColor,
+                    TextAlignment.LEFT, true);
+        }
+    }
+
+    /// A power-on reset: a small chip marked with a falling edge and RST.
+    private void drawPowerOnReset(final GraphicsContext g, final Component component) {
+        final var x = component.x();
+        final var y = component.y();
+        lead(g, x + 3.2, y + 1, x + 4, y + 1);
+        drawBody(g, x + 0.2, y + 0.2, 3, 1.6);
+        text(g, "RST", x + 1.7, y + 1, 0.65, this.markingColor, TextAlignment.CENTER, true);
+        if (!this.glyph) {
+            text(g, component.id().toUpperCase(Locale.ROOT), x + 1.7, y - 0.5, 0.75, this.silkscreenColor,
+                    TextAlignment.CENTER, true);
+        }
     }
 
     private void drawLed(final GraphicsContext g, final Component component) {

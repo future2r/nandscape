@@ -60,6 +60,21 @@ public sealed interface Primitive {
     record Source(String path, Net output, Logic initial) implements Primitive {
     }
 
+    /// A power-on reset: its output is 1 from power-up for a number of ticks, then 0.
+    ///
+    /// @param path     the hierarchical path
+    /// @param output   the output net
+    /// @param duration how long the output stays 1, in ticks, at least 1
+    record Pulse(String path, Net output, long duration) implements Primitive {
+
+        /// Checks the duration.
+        public Pulse {
+            if (duration < 1) {
+                throw new IllegalArgumentException(path + ": duration " + duration + " out of range");
+            }
+        }
+    }
+
     /// A clock that toggles its output every half period.
     ///
     /// @param path      the hierarchical path

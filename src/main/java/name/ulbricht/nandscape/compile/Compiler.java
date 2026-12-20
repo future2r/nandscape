@@ -39,6 +39,9 @@ public final class Compiler {
     private static final String GROUP = "group";
     private static final String BIT = "bit";
     private static final int MAX_BIT = 15;
+    private static final String LAMPS = "lamps";
+    /// How long a power-on reset holds its output at 1.
+    private static final long POWER_ON_TICKS = 100;
     private static final double DEFAULT_FREQUENCY = 1;
 
     private final CircuitLibrary library;
@@ -147,7 +150,8 @@ public final class Compiler {
                 case CONSTANT -> builder.source(primitive.path(), output, logicProperty(primitive, VALUE));
                 case BUTTON -> builder.source(primitive.path(), output, Logic.ZERO);
                 case CLOCK -> builder.clock(primitive.path(), output, frequency(primitive));
-                case LED, SEVEN_SEGMENT, INPUT_PIN, OUTPUT_PIN, NOTE, PROBE -> {
+                case POWER_ON_RESET -> builder.pulse(primitive.path(), output, POWER_ON_TICKS);
+                case LED, SEVEN_SEGMENT, INPUT_PIN, OUTPUT_PIN, NOTE, PROBE, TRAFFIC_LIGHT -> {
                     // read only, or pass-through: nothing to simulate
                 }
                 default -> throw new IllegalStateException(primitive.type().name());
@@ -198,13 +202,16 @@ public final class Compiler {
             }
             final var drives = type != PrimitiveType.INPUT_PIN && !outputs.isEmpty();
             final var reads = type.isGate() || type == PrimitiveType.LED || type == PrimitiveType.SEVEN_SEGMENT
-                    || type == PrimitiveType.PROBE;
+                    || type == PrimitiveType.PROBE || type == PrimitiveType.TRAFFIC_LIGHT;
             this.found.add(new Found(path, type, component, reads ? inputs : List.of(),
                     drives ? Optional.of(path + "." + outputs.getFirst()) : Optional.empty()));
         }
 
         private int inputCount(final Component component, final PrimitiveType type, final String path)
                 throws CompileException {
+            if (type == PrimitiveType.TRAFFIC_LIGHT) {
+                return intProperty(new Found(path, type, component, List.of(), Optional.empty()), LAMPS, 3, 2, 3);
+            }
             if (!type.isGate() || type == PrimitiveType.NOT) {
                 return 1;
             }

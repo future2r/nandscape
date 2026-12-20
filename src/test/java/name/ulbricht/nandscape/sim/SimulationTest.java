@@ -22,6 +22,22 @@ class SimulationTest {
     }
 
     @Test
+    void aPowerOnResetIsOneForItsDurationThenZero() {
+        final var simulation = new Simulation(Netlist.builder()
+                .pulse("por", "reset", 100)
+                .gate("g", GateType.NOT, 1, "y", "reset")
+                .build(), 1);
+        assertEquals(ONE, simulation.value("reset"));
+        simulation.runUntil(99);
+        assertEquals(ONE, simulation.value("reset"));
+        assertEquals(ZERO, simulation.value("y"));
+        simulation.runUntil(101);
+        assertEquals(ZERO, simulation.value("reset"));
+        assertEquals(ONE, simulation.value("y"));
+        assertTrue(simulation.isSettled());
+    }
+
+    @Test
     void outputChangesAfterTheDelay() {
         final var simulation = new Simulation(Netlist.builder()
                 .source("a", "a", ZERO)

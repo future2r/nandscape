@@ -599,6 +599,50 @@ public final class LibraryGenerator {
                 .net("ba.Y", "oa.A").net("bb.Y", "ob.A").net("bc.Y", "oc.A").net("bd.Y", "od.A")
                 .net("be.Y", "oe.A").net("bf.Y", "of.A").net("bg.Y", "og.A");
         all.add(bcd);
+        // T flip-flops on a common clock: a stage toggles when all lower stages are 1 and the counter is enabled
+        all.add(new Def("counter-3bit-sync", "3-bit synchronous counter")
+                .in("c", "C", 0, 0).in("e", "E", 0, 8).in("r", "R", 0, 16)
+                .part("a1", "and", 1, 10).part("a2", "and", 1, 18, "inputs", "3")
+                .part("x1", "lib:t-flipflop", 2, 0).part("x2", "lib:t-flipflop", 2, 8)
+                .part("x3", "lib:t-flipflop", 2, 16)
+                .out("q0", "Q0", 3, 1).out("q1", "Q1", 3, 9).out("q2", "Q2", 3, 17)
+                .net("e.Y", "~x1.T", "a1.A", "a2.A").net("c.Y", "~x1.C", "~x2.C", "~x3.C")
+                .net("r.Y", "~x1.R", "~x2.R", "~x3.R")
+                .net("a1.Y", "x2.T").net("a2.Y", "x3.T")
+                .net("x1.Q", "q0.A", "~a1.B", "~a2.B").net("x2.Q", "q1.A", "~a2.C").net("x3.Q", "q2.A"));
+        final var register = new Def("register-5", "5-bit register")
+                .in("c", "C", 0, 40).in("r", "R", 0, 44);
+        for (var k = 0; k < 5; k++) {
+            register.in("d" + k, "D" + k, 0, 8 * k);
+            register.part("x" + (k + 1), "lib:d-flipflop", 1, 8 * k);
+            register.out("q" + k, "Q" + k, 2, 8 * k + 1);
+            register.net("d" + k + ".Y", "x" + (k + 1) + ".D").net("x" + (k + 1) + ".Q", "q" + k + ".A");
+        }
+        register.net("c.Y", "x1.C", "x2.C", "x3.C", "x4.C", "x5.C")
+                .net("r.Y", "x1.R", "x2.R", "x3.R", "x4.R", "x5.R");
+        all.add(register);
+        // every input passes two inverters; those of Q2 are 2 ns slower, so that the state can pass 000 from 011 to
+        // 100 even with a synchronous counter
+        all.add(new Def("traffic-light-decoder", "Traffic light decoder")
+                .in("i0", "Q0", 0, 0).in("i1", "Q1", 0, 6).in("i2", "Q2", 0, 12)
+                .part("n0", "not", 1, 0).part("n1", "not", 1, 6).part("n2", "not", 1, 12, "delay", "3")
+                .part("p0", "not", 2, 16).part("p1", "not", 2, 22).part("p2", "not", 2, 28)
+                .part("s0", "and", 3, 0, "inputs", "3").part("s7", "and", 3, 8, "inputs", "3")
+                .part("s1", "and", 3, 16, "inputs", "3").part("s6", "and", 3, 24, "inputs", "3")
+                .part("s3", "and", 3, 32, "inputs", "3").part("s4", "and", 3, 40, "inputs", "3")
+                .part("r1", "nor", 4, 0, "inputs", "3").part("y1", "or", 4, 8).part("g1", "or", 4, 14)
+                .part("r2", "nor", 4, 26).part("g2", "or", 4, 32)
+                .out("or1", "R1", 5, 1).out("oy1", "Y1", 5, 9).out("og1", "G1", 5, 15).out("or2", "R2", 5, 27)
+                .out("og2", "G2", 5, 33).out("oz", "Z", 5, 41).out("ot", "T", 5, 44)
+                .net("i0.Y", "n0.A").net("i1.Y", "n1.A").net("i2.Y", "n2.A")
+                .net("n0.Y", "p0.A", "s0.C", "s6.C", "s4.C").net("n1.Y", "p1.A", "s0.B", "s1.B", "s4.B")
+                .net("n2.Y", "p2.A", "s0.A", "s1.A", "s3.A")
+                .net("p0.Y", "s7.C", "s1.C", "s3.C").net("p1.Y", "s7.B", "s6.B", "s3.B")
+                .net("p2.Y", "s7.A", "s6.A", "s4.A")
+                .net("s0.Y", "g1.A", "r1.A", "~oz.A").net("s7.Y", "g1.B", "r1.C").net("s1.Y", "y1.A", "r1.B")
+                .net("s6.Y", "y1.B").net("s3.Y", "g2.A", "r2.A", "~ot.A").net("s4.Y", "g2.B", "r2.B")
+                .net("g1.Y", "og1.A").net("y1.Y", "oy1.A").net("r1.Y", "or1.A").net("g2.Y", "og2.A")
+                .net("r2.Y", "or2.A"));
         return all;
     }
 
@@ -640,7 +684,103 @@ public final class LibraryGenerator {
             adder.net("x1." + outputs[i], "d" + (i + 1) + ".A");
         }
         all.add(adder);
+        all.add(trafficLight());
+        all.add(glitch("glitch-ripple", "Glitch 1: ripple counter", false, false));
+        all.add(glitch("glitch-synchronous", "Glitch 2: synchronous counter", true, false));
+        all.add(glitch("glitch-register", "Glitch 3: output register", true, true));
         return all;
+    }
+
+    /// The pedestrian traffic light: the button sets the request latch, the controller counts while there is a
+    /// request or the state is not 0, and an output register keeps glitches from the lights. The pedestrians green
+    /// from the register resets the latch: the decoder output for state 3 glitches, and a pulse of a nanosecond would
+    /// set the latch oscillating.
+    static Def trafficLight() {
+        return new Def("traffic-light", "Pedestrian traffic light")
+                .part("bt1", "button", 0, 0).part("por1", "power-on-reset", 0, 6).part("y1", "clock", 0, 12)
+                .part("o1", "or", 1, 4)
+                .part("x1", "lib:rs-latch-nor", 2, 0)
+                .part("n1", "not", 3, 6)
+                .part("o2", "or", 4, 0)
+                .part("x2", "lib:counter-3bit-sync", 5, 0)
+                .part("x3", "lib:traffic-light-decoder", 6, 0)
+                .part("tp1", "probe", 6, 50, "name", "C")
+                .part("tp2", "probe", 6, 53, "name", "Q0", "group", "state", "bit", "0")
+                .part("tp3", "probe", 6, 56, "name", "Q1", "group", "state", "bit", "1")
+                .part("tp4", "probe", 6, 59, "name", "Q2", "group", "state", "bit", "2")
+                .part("x4", "lib:register-5", 7, 0)
+                .part("tp5", "probe", 7, 50, "name", "G1")
+                .part("tl1", "traffic-light", 8, 0).part("tl2", "traffic-light", 8, 10, "lamps", "2")
+                .net("bt1.Y", "x1.S").net("por1.Y", "o1.B", "~x2.R", "~x4.R")
+                .net("y1.Y", "~x2.C", "~x4.C", "~tp1.A")
+                .net("o1.Y", "x1.R").net("x1.Q", "o2.A").net("n1.Y", "o2.B").net("o2.Y", "x2.E")
+                .net("x2.Q0", "x3.Q0", "tp2.A").net("x2.Q1", "x3.Q1", "tp3.A").net("x2.Q2", "x3.Q2", "tp4.A")
+                .net("x3.R1", "x4.D0").net("x3.Y1", "x4.D1").net("x3.G1", "x4.D2", "tp5.A").net("x3.R2", "x4.D3")
+                .net("x3.G2", "x4.D4").net("x3.Z", "~n1.A")
+                .net("x4.Q0", "tl1.R").net("x4.Q1", "tl1.Y").net("x4.Q2", "tl1.G").net("x4.Q3", "tl2.R")
+                .net("x4.Q4", "tl2.G", "~o1.A");
+    }
+
+    /// A controller that counts all the time, for the glitch at the transition from state 3 to 4: a ripple counter
+    /// of T flip-flops or the synchronous counter, the decoder, and the lights directly or behind the register.
+    static Def glitch(final String id, final String name, final boolean synchronous, final boolean register) {
+        final var def = new Def(id, name)
+                .part("por1", "power-on-reset", 0, 0).part("y1", "clock", 0, 4)
+                .part("k1", "constant", 0, 10, "value", "1");
+        final var nets = new LinkedHashMap<String, List<String>>();
+        final java.util.function.BiConsumer<String, String> net = (from, to) ->
+                nets.computeIfAbsent(from, _ -> new ArrayList<>()).add(to);
+        final var d = synchronous ? 2 : 4;
+        final String[] q;
+        if (synchronous) {
+            def.part("x1", "lib:counter-3bit-sync", 1, 0);
+            net.accept("y1.Y", "x1.C");
+            net.accept("k1.Y", "x1.E");
+            net.accept("por1.Y", "x1.R");
+            q = new String[] {"x1.Q0", "x1.Q1", "x1.Q2"};
+        } else {
+            for (var k = 1; k <= 3; k++) {
+                def.part("f" + k, "lib:t-flipflop", k, 8 * (k - 1));
+                net.accept("k1.Y", (k == 1 ? "" : "~") + "f" + k + ".T");
+                net.accept("por1.Y", (k == 1 ? "" : "~") + "f" + k + ".R");
+            }
+            net.accept("y1.Y", "f1.C");
+            net.accept("f1.Q", "f2.C");
+            net.accept("f2.Q", "f3.C");
+            q = new String[] {"f1.Q", "f2.Q", "f3.Q"};
+        }
+        def.part("x3", "lib:traffic-light-decoder", d, 0)
+                .part("tp1", "probe", d, 50, "name", "C");
+        net.accept("y1.Y", "~tp1.A");
+        for (var k = 0; k < 3; k++) {
+            def.part("tp" + (k + 2), "probe", d, 53 + 3 * k, "name", "Q" + k, "group", "state", "bit",
+                    String.valueOf(k));
+            net.accept(q[k], "x3.Q" + k);
+            net.accept(q[k], "tp" + (k + 2) + ".A");
+        }
+        def.part("tp5", "probe", d + 1, 50, "name", "G1");
+        net.accept("x3.G1", "tp5.A");
+        final String[] lamps = {"tl1.R", "tl1.Y", "tl1.G", "tl2.R", "tl2.G"};
+        final String[] decoded = {"x3.R1", "x3.Y1", "x3.G1", "x3.R2", "x3.G2"};
+        final var lights = register ? d + 2 : d + 1;
+        def.part("tl1", "traffic-light", lights, 0).part("tl2", "traffic-light", lights, 10, "lamps", "2");
+        if (register) {
+            def.part("x4", "lib:register-5", d + 1, 0)
+                    .part("tp6", "probe", lights, 20, "name", "lampG1");
+            net.accept("y1.Y", "~x4.C");
+            net.accept("por1.Y", "~x4.R");
+            for (var k = 0; k < 5; k++) {
+                net.accept(decoded[k], "x4.D" + k);
+                net.accept("x4.Q" + k, lamps[k]);
+            }
+            net.accept("x4.Q2", "tp6.A");
+        } else {
+            for (var k = 0; k < 5; k++) {
+                net.accept(decoded[k], lamps[k]);
+            }
+        }
+        nets.forEach((from, to) -> def.net(from, to.toArray(String[]::new)));
+        return def;
     }
 
     /// Writes the files.

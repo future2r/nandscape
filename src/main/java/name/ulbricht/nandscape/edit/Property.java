@@ -42,6 +42,9 @@ public enum Property {
     /// The bit of a probe in the number of its group: 0 (the lowest) to 15.
     BIT("bit", "0", Set.of(PrimitiveType.PROBE)),
 
+    /// The number of lamps of a traffic light: 3 for cars, 2 (red and green) for pedestrians.
+    LAMPS("lamps", "3", Set.of(PrimitiveType.TRAFFIC_LIGHT)),
+
     /// The text of a note.
     TEXT("text", "", Set.of(PrimitiveType.NOTE));
 
@@ -106,7 +109,7 @@ public enum Property {
     /// @return `true` if the text may stand in the field
     public boolean accepts(final String text) {
         return switch (this) {
-            case INPUTS -> WHOLE_DIGIT.matcher(text).matches();
+            case INPUTS, LAMPS -> WHOLE_DIGIT.matcher(text).matches();
             case DELAY -> WHOLE_NUMBER.matcher(text).matches();
             case FREQUENCY -> DECIMAL_NUMBER.matcher(text).matches();
             case NAME, GROUP -> NAME_PATTERN.matcher(text).matches();
@@ -123,6 +126,7 @@ public enum Property {
         final var value = text.strip();
         return switch (this) {
             case INPUTS -> integer(value, 2, 4);
+            case LAMPS -> integer(value, 2, 3);
             case DELAY -> integer(value, 1, MAX_DELAY);
             case INITIAL, VALUE -> value.equals("0") || value.equals("1") ? Optional.of(value) : Optional.empty();
             case FREQUENCY -> frequency(value);

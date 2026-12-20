@@ -39,8 +39,9 @@ question, ask instead of guessing and add the answer to the plan.
   the keys.
 - Tests need no display: JavaFX runs headless (`test.jvm.options`).
 - UI without a window: `mvnw test -Dtest=MainViewTest` with `-Dscreenshot=target/screenshot.png` (light, English),
-  `-Dscreenshot.dark=…` (dark, German) or `-Dscreenshot.library=target/library` (every library circuit). After a
-  visible change, render `docs/screenshot.png` again.
+  `-Dscreenshot.dark=…` (dark, German), `-Dscreenshot.library=target/library` (every library circuit) or
+  `-Dscreenshot.examples=target/examples` (every example). After a visible change, render `docs/screenshot.png`
+  again.
 - Generated files are never edited by hand; change the generator, run it and commit its output:
   - icons (PNG/ICO/ICNS): `java tools/IconGenerator.java`
   - library circuits and examples (`library/`, `examples/` in the resources): after `mvnw compile`,

@@ -111,6 +111,7 @@ public final class Simulation {
             final var primitive = this.primitives.get(index);
             final var value = switch (primitive) {
                 case final Primitive.Source source -> source.initial();
+                case Primitive.Pulse _ -> Logic.ONE;
                 case Primitive.Gate _, Primitive.Clock _ -> Logic.of(random.nextBoolean());
             };
             this.values[primitive.output().index()] = value;
@@ -121,6 +122,7 @@ public final class Simulation {
             switch (this.primitives.get(index)) {
                 case final Primitive.Clock clock -> schedule(clock.halfPeriod(), Kind.CLOCK, index, null);
                 case final Primitive.Gate gate -> evaluate(index, gate);
+                case final Primitive.Pulse pulse -> schedule(pulse.duration(), Kind.INPUT, index, Logic.ZERO);
                 case Primitive.Source _ -> {
                     // a source keeps its value until the user changes it
                 }

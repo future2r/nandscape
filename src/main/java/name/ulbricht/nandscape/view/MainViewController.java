@@ -136,6 +136,10 @@ public final class MainViewController {
     @FXML
     private TextField nameField;
     @FXML
+    private VBox lampsRow;
+    @FXML
+    private TextField lampsField;
+    @FXML
     private VBox groupRow;
     @FXML
     private TextField groupField;
@@ -653,10 +657,12 @@ public final class MainViewController {
         this.propertiesDetails.textProperty().bind(properties.detailsProperty());
         this.propertiesDetails.visibleProperty().bind(properties.detailsProperty().isNotEmpty());
         this.propertiesDetails.managedProperty().bind(this.propertiesDetails.visibleProperty());
-        final var rows = Map.of(Property.INPUTS, this.inputsRow, Property.DELAY, this.delayRow, Property.INITIAL,
-                this.initialRow, Property.FREQUENCY, this.frequencyRow, Property.VALUE, this.valueRow,
-                Property.COLOR, this.colorRow, Property.NAME, this.nameRow, Property.TEXT, this.textRow,
-                Property.GROUP, this.groupRow, Property.BIT, this.bitRow);
+        final var rows = Map.ofEntries(Map.entry(Property.INPUTS, this.inputsRow),
+                Map.entry(Property.DELAY, this.delayRow), Map.entry(Property.INITIAL, this.initialRow),
+                Map.entry(Property.FREQUENCY, this.frequencyRow), Map.entry(Property.VALUE, this.valueRow),
+                Map.entry(Property.COLOR, this.colorRow), Map.entry(Property.NAME, this.nameRow),
+                Map.entry(Property.TEXT, this.textRow), Map.entry(Property.GROUP, this.groupRow),
+                Map.entry(Property.BIT, this.bitRow), Map.entry(Property.LAMPS, this.lampsRow));
         rows.forEach((property, row) -> {
             row.visibleProperty().bind(properties.availableProperty(property));
             row.managedProperty().bind(row.visibleProperty());
@@ -664,7 +670,7 @@ public final class MainViewController {
         });
         Map.of(Property.DELAY, this.delayField, Property.FREQUENCY,
                 this.frequencyField, Property.NAME, this.nameField, Property.TEXT, this.textField,
-                Property.GROUP, this.groupField, Property.BIT, this.bitField)
+                Property.GROUP, this.groupField, Property.BIT, this.bitField, Property.LAMPS, this.lampsField)
                 .forEach((property, field) -> {
                     // keys that cannot lead to a valid value are refused while typing
                     field.setTextFormatter(new TextFormatter<String>(

@@ -242,6 +242,51 @@ class BuiltInLibraryTest {
     }
 
     @Test
+    void theSynchronousCounterCountsWhileEnabled() throws CompileException {
+        final var counter = new Tester("counter-3bit-sync");
+        counter.apply(Map.of("C", 0, "E", 1, "R", 1));
+        for (var pulse = 0; pulse < 10; pulse++) {
+            final var outputs = counter.apply(Map.of("C", 1, "E", 1, "R", 0));
+            assertEquals(pulse % 8, outputs.get("Q0") | outputs.get("Q1") << 1 | outputs.get("Q2") << 2,
+                    "pulse " + pulse);
+            // it counts on the falling edge
+            counter.apply(Map.of("C", 0, "E", 1, "R", 0));
+        }
+        // 10 pulses: at 2; without enable it stays there
+        counter.apply(Map.of("C", 1, "E", 0, "R", 0));
+        final var held = counter.apply(Map.of("C", 0, "E", 0, "R", 0));
+        assertEquals(2, held.get("Q0") | held.get("Q1") << 1 | held.get("Q2") << 2);
+    }
+
+    @Test
+    void theRegisterTakesOverItsInputsOnTheRisingEdge() throws CompileException {
+        final var register = new Tester("register-5");
+        register.apply(Map.of("C", 0, "R", 1, "D0", 0, "D1", 0, "D2", 0, "D3", 0, "D4", 0));
+        final var before = register.apply(Map.of("C", 0, "R", 0, "D0", 1, "D1", 0, "D2", 1, "D3", 1, "D4", 0));
+        assertEquals(List.of(0, 0, 0, 0, 0), List.of(before.get("Q0"), before.get("Q1"), before.get("Q2"),
+                before.get("Q3"), before.get("Q4")));
+        final var after = register.apply(Map.of("C", 1, "R", 0, "D0", 1, "D1", 0, "D2", 1, "D3", 1, "D4", 0));
+        assertEquals(List.of(1, 0, 1, 1, 0), List.of(after.get("Q0"), after.get("Q1"), after.get("Q2"),
+                after.get("Q3"), after.get("Q4")));
+    }
+
+    @Test
+    void theTrafficLightDecoderFollowsThePlan() throws CompileException {
+        // state: cars red, yellow, green; pedestrians red, green; state 0; state 3
+        final var expected = List.of("0011010", "0101000", "1001000", "1000101", "1000100", "1001000",
+                "1101000", "0011000");
+        final var decoder = new Tester("traffic-light-decoder");
+        for (var state = 0; state < 8; state++) {
+            final var outputs = decoder.apply(Map.of("Q0", state & 1, "Q1", state >> 1 & 1, "Q2", state >> 2));
+            final var lights = new StringBuilder();
+            for (final var output : List.of("R1", "Y1", "G1", "R2", "G2", "Z", "T")) {
+                lights.append(outputs.get(output));
+            }
+            assertEquals(expected.get(state), lights.toString(), "state " + state);
+        }
+    }
+
+    @Test
     void theDecoderShowsDigitsAndBlanksEverythingElse() throws CompileException {
         // segments a to g of the digits 0 to 9
         final var digits = List.of("1111110", "0110000", "1101101", "1111001", "0110011", "1011011", "1011111",
