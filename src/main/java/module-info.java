@@ -4,6 +4,7 @@
 /// The only runtime dependency besides the JDK is JavaFX.
 module name.ulbricht.nandscape {
     requires java.prefs;
+    requires java.xml;
 
     requires javafx.controls;
     requires javafx.fxml;

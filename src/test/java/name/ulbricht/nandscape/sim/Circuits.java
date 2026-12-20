@@ -1,7 +1,7 @@
 package name.ulbricht.nandscape.sim;
 
 /// Circuits built by hand from gates, for the tests.
-final class Circuits {
+public final class Circuits {
 
     private Circuits() {
     }
@@ -14,8 +14,8 @@ final class Circuits {
     /// @param enable  the enable input
     /// @param q       the output
     /// @param nq      the negated output
-    static void dLatch(final Netlist.Builder builder, final String path, final String d, final String enable,
-            final String q, final String nq) {
+    public static void dLatch(final Netlist.Builder builder, final String path, final String d,
+            final String enable, final String q, final String nq) {
         builder.gate(path + "/not", GateType.NOT, 1, path + "/nd", d)
                 .gate(path + "/nand1", GateType.NAND, 1, path + "/ns", d, enable)
                 .gate(path + "/nand2", GateType.NAND, 1, path + "/nr", path + "/nd", enable)
@@ -30,7 +30,7 @@ final class Circuits {
     /// @param path    the path of the flip-flop
     /// @param clock   the clock input
     /// @param q       the output
-    static void toggleFlipFlop(final Netlist.Builder builder, final String path, final String clock,
+    public static void toggleFlipFlop(final Netlist.Builder builder, final String path, final String clock,
             final String q) {
         final var nq = path + "/nq";
         builder.gate(path + "/clock", GateType.NOT, 1, path + "/nc", clock);
@@ -43,7 +43,7 @@ final class Circuits {
     ///
     /// @param bits the number of bits
     /// @return the netlist
-    static Netlist rippleCounter(final int bits) {
+    public static Netlist rippleCounter(final int bits) {
         return counterBits(Netlist.builder().source("clk", "clk", Logic.ZERO), bits);
     }
 
@@ -53,7 +53,7 @@ final class Circuits {
     /// @param bits      the number of bits
     /// @param frequency the clock frequency in Hz
     /// @return the netlist
-    static Netlist clockedCounter(final int bits, final double frequency) {
+    public static Netlist clockedCounter(final int bits, final double frequency) {
         return counterBits(Netlist.builder().clock("clk", "clk", frequency), bits);
     }
 
@@ -69,7 +69,7 @@ final class Circuits {
     /// @param simulation the simulation
     /// @param bits       the number of bits
     /// @return the state, or -1 if a bit is unknown
-    static int count(final Simulation simulation, final int bits) {
+    public static int count(final Simulation simulation, final int bits) {
         var count = 0;
         for (var bit = bits - 1; bit >= 0; bit--) {
             final var value = simulation.value("q" + bit);

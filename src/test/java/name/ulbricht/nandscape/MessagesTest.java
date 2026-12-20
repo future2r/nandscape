@@ -12,7 +12,11 @@ import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
+import name.ulbricht.nandscape.compile.CompileException;
+import name.ulbricht.nandscape.io.FormatException;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MessagesTest {
 
@@ -29,6 +33,16 @@ class MessagesTest {
         for (final var key : english.keySet()) {
             assertEquals(new MessageFormat(english.getString(key)).getFormatsByArgumentIndex().length,
                     new MessageFormat(german.getString(key)).getFormatsByArgumentIndex().length, key);
+        }
+    }
+
+    @Test
+    void everyProblemHasAText() {
+        for (final var problem : FormatException.Problem.values()) {
+            assertTrue(Messages.getBundle().containsKey("format." + problem.name()), problem.name());
+        }
+        for (final var problem : CompileException.Problem.values()) {
+            assertTrue(Messages.getBundle().containsKey("compile." + problem.name()), problem.name());
         }
     }
 
