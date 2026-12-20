@@ -59,4 +59,19 @@ class PropertyTest {
         assertFalse(Property.NAME.accepts("a.b"));
         assertTrue(Property.TEXT.accepts("Any text. Really."));
     }
+
+    @Test
+    void aProbeHasANameAGroupAndABit() {
+        assertTrue(Property.NAME.appliesTo(PrimitiveType.PROBE));
+        assertTrue(Property.GROUP.appliesTo(PrimitiveType.PROBE));
+        assertTrue(Property.BIT.appliesTo(PrimitiveType.PROBE));
+        assertFalse(Property.BIT.appliesTo(PrimitiveType.LED));
+        assertEquals(Optional.of("15"), Property.BIT.normalize("15"));
+        assertEquals(Optional.of("3"), Property.BIT.normalize("03"));
+        assertEquals(Optional.empty(), Property.BIT.normalize("16"));
+        assertEquals(Optional.of("count"), Property.GROUP.normalize(" count "));
+        assertEquals(Optional.empty(), Property.GROUP.normalize("a b"));
+        assertFalse(Property.BIT.accepts("123"));
+        assertFalse(Property.BIT.accepts("x"));
+    }
 }

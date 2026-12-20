@@ -322,6 +322,7 @@ public final class MainViewModel {
     public void applySettings(final Settings settings) {
         this.appearance.set(settings.appearance());
         this.recentFiles.setAll(settings.recentFiles());
+        this.board.analyzer().capacityProperty().set(settings.analyzerCapacity());
     }
 
     /// Returns the settings to store.
@@ -329,7 +330,8 @@ public final class MainViewModel {
     /// @param window position and size of the main window
     /// @return the settings
     public Settings getSettings(final WindowState window) {
-        return new Settings(Optional.of(window), this.appearance.get(), List.copyOf(this.recentFiles));
+        return new Settings(Optional.of(window), this.appearance.get(), List.copyOf(this.recentFiles),
+                this.board.analyzer().capacityProperty().get());
     }
 
     // ---- helpers ----

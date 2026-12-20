@@ -35,6 +35,10 @@ public final class Compiler {
     private static final String FREQUENCY = "frequency";
     private static final String INITIAL = "initial";
     private static final String VALUE = "value";
+    private static final String NAME = "name";
+    private static final String GROUP = "group";
+    private static final String BIT = "bit";
+    private static final int MAX_BIT = 15;
     private static final double DEFAULT_FREQUENCY = 1;
 
     private final CircuitLibrary library;
@@ -113,7 +117,17 @@ public final class Compiler {
             for (final var key : this.terminals.keySet()) {
                 pins.put(key, builder.net(names.get(root(key))));
             }
-            return new Compilation(builder.build(), pins, openInputs);
+            final var probes = new ArrayList<Compilation.Probe>();
+            for (final var primitive : this.found) {
+                if (primitive.type() == PrimitiveType.PROBE) {
+                    final var input = primitive.inputs().getFirst();
+                    probes.add(new Compilation.Probe(primitive.path(),
+                            primitive.component().property(NAME).orElse(primitive.component().id()),
+                            primitive.component().property(GROUP).orElse("").strip(),
+                            intProperty(primitive, BIT, 0, 0, MAX_BIT), builder.net(names.get(root(input)))));
+                }
+            }
+            return new Compilation(builder.build(), pins, openInputs, probes);
         }
 
         private void addPrimitive(final Netlist.Builder builder, final Found primitive,
@@ -133,7 +147,7 @@ public final class Compiler {
                 case CONSTANT -> builder.source(primitive.path(), output, logicProperty(primitive, VALUE));
                 case BUTTON -> builder.source(primitive.path(), output, Logic.ZERO);
                 case CLOCK -> builder.clock(primitive.path(), output, frequency(primitive));
-                case LED, SEVEN_SEGMENT, INPUT_PIN, OUTPUT_PIN, NOTE -> {
+                case LED, SEVEN_SEGMENT, INPUT_PIN, OUTPUT_PIN, NOTE, PROBE -> {
                     // read only, or pass-through: nothing to simulate
                 }
                 default -> throw new IllegalStateException(primitive.type().name());
@@ -183,7 +197,8 @@ public final class Compiler {
                 index(path + "." + pin);
             }
             final var drives = type != PrimitiveType.INPUT_PIN && !outputs.isEmpty();
-            final var reads = type.isGate() || type == PrimitiveType.LED || type == PrimitiveType.SEVEN_SEGMENT;
+            final var reads = type.isGate() || type == PrimitiveType.LED || type == PrimitiveType.SEVEN_SEGMENT
+                    || type == PrimitiveType.PROBE;
             this.found.add(new Found(path, type, component, reads ? inputs : List.of(),
                     drives ? Optional.of(path + "." + outputs.getFirst()) : Optional.empty()));
         }

@@ -70,11 +70,12 @@ class MainViewModelTest {
         final var window = new WindowState(10, 20, 800, 600, false);
         final var recent = List.of(Path.of("x.nandscape"));
 
-        this.viewModel.applySettings(new Settings(Optional.empty(), Appearance.DARK, recent));
+        this.viewModel.applySettings(new Settings(Optional.empty(), Appearance.DARK, recent, 1_000));
 
         assertEquals(Appearance.DARK, this.viewModel.appearanceProperty().get());
         assertEquals(recent, this.viewModel.getRecentFiles());
-        assertEquals(new Settings(Optional.of(window), Appearance.DARK, recent), this.viewModel.getSettings(window));
+        assertEquals(new Settings(Optional.of(window), Appearance.DARK, recent, 1_000),
+                this.viewModel.getSettings(window));
     }
 
     /// The milestone: a counter is built, saved, opened again and edited with undo.

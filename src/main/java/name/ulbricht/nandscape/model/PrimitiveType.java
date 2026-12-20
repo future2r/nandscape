@@ -54,7 +54,10 @@ public enum PrimitiveType {
     OUTPUT_PIN("output-pin"),
 
     /// A text on the board; no pins.
-    NOTE("note");
+    NOTE("note"),
+
+    /// A measuring point of the logic analyzer: reads `A` and shows its net as a row in the analyzer.
+    PROBE("probe");
 
     /// The names of the gate inputs, in order.
     private static final List<String> GATE_INPUTS = List.of("A", "B", "C", "D");
@@ -103,7 +106,7 @@ public enum PrimitiveType {
     /// @return the pin names, from top to bottom
     public List<String> inputs(final int inputs) {
         return switch (this) {
-            case NOT, LED, OUTPUT_PIN -> List.of("A");
+            case NOT, LED, OUTPUT_PIN, PROBE -> List.of("A");
             case AND, OR, NAND, NOR, XOR -> GATE_INPUTS.subList(0, Math.clamp(inputs, 2, GATE_INPUTS.size()));
             case SEVEN_SEGMENT -> SEGMENTS;
             case SWITCH, BUTTON, CLOCK, CONSTANT, INPUT_PIN, NOTE -> List.of();
@@ -116,7 +119,7 @@ public enum PrimitiveType {
     public List<String> outputs() {
         return switch (this) {
             case NOT, AND, OR, NAND, NOR, XOR, SWITCH, BUTTON, CLOCK, CONSTANT, INPUT_PIN -> List.of("Y");
-            case LED, SEVEN_SEGMENT, OUTPUT_PIN, NOTE -> List.of();
+            case LED, SEVEN_SEGMENT, OUTPUT_PIN, NOTE, PROBE -> List.of();
         };
     }
 }

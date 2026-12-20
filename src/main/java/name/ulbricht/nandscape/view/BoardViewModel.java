@@ -109,6 +109,7 @@ public final class BoardViewModel {
     private final ReadOnlyBooleanWrapper canRedo = new ReadOnlyBooleanWrapper(this, "canRedo");
     private final ReadOnlyBooleanWrapper hasSelection = new ReadOnlyBooleanWrapper(this, "hasSelection");
     private final PropertiesViewModel properties = new PropertiesViewModel(this::setProperty);
+    private final AnalyzerViewModel analyzer = new AnalyzerViewModel();
     /// What the properties panel shows: the project and the selection it was filled from.
     private Object propertiesSource = "";
     private Project propertiesProject;
@@ -878,6 +879,13 @@ public final class BoardViewModel {
         return this.hasSelection.getReadOnlyProperty();
     }
 
+    /// Returns the logic analyzer.
+    ///
+    /// @return the view model of the analyzer
+    public AnalyzerViewModel analyzer() {
+        return this.analyzer;
+    }
+
     /// Returns the properties panel.
     ///
     /// @return the view model of the panel
@@ -1054,6 +1062,7 @@ public final class BoardViewModel {
             this.sourceValues.keySet().removeIf(path -> result.netlist().primitives().stream()
                     .noneMatch(p -> p instanceof Primitive.Source && p.path().equals(path)));
             this.sourceValues.forEach(newSimulation::set);
+            this.analyzer.attach(Optional.of(result), Optional.of(newSimulation));
             newSimulation.runUntil(newSimulation.time() + SETTLE_TICKS);
             final var newScheduler = new Scheduler(newSimulation);
             newScheduler.setTicksPerSecond(this.speed.get());
@@ -1066,6 +1075,7 @@ public final class BoardViewModel {
         } catch (final CompileException e) {
             this.compilation = Optional.empty();
             this.simulation = Optional.empty();
+            this.analyzer.attach(Optional.empty(), Optional.empty());
             this.scheduler = Optional.empty();
             this.hint.set(Messages.format("compile." + e.problem().name(), e.arguments().toArray()));
         }
@@ -1074,6 +1084,7 @@ public final class BoardViewModel {
     }
 
     private void updateSimulationStatus() {
+        this.analyzer.frame();
         final var isRunning = this.scheduler.map(Scheduler::isRunning).orElse(false);
         this.running.set(isRunning);
         this.simulationStatus.set(this.simulation.map(s -> Messages.format(

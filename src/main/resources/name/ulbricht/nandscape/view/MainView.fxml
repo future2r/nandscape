@@ -2,6 +2,7 @@
 
 <?import javafx.scene.control.Button?>
 <?import javafx.scene.control.CheckBox?>
+<?import javafx.scene.control.CheckMenuItem?>
 <?import javafx.scene.control.ChoiceBox?>
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.Menu?>
@@ -9,6 +10,7 @@
 <?import javafx.scene.control.MenuItem?>
 <?import javafx.scene.control.RadioMenuItem?>
 <?import javafx.scene.control.ScrollPane?>
+<?import javafx.scene.control.Separator?>
 <?import javafx.scene.control.SeparatorMenuItem?>
 <?import javafx.scene.control.TabPane?>
 <?import javafx.scene.control.TextField?>
@@ -80,6 +82,7 @@
                 <Menu text="%menu.view">
                     <MenuItem fx:id="fitMenuItem" text="%menu.view.fit" onAction="#handleFit"
                         accelerator="Shortcut+0" />
+                    <CheckMenuItem fx:id="analyzerMenuItem" text="%menu.view.analyzer" accelerator="Shortcut+L" />
                     <SeparatorMenuItem />
                     <Menu text="%menu.view.appearance">
                         <RadioMenuItem fx:id="systemMenuItem" text="%menu.view.appearance.system"
@@ -153,6 +156,7 @@
                         <Label text="%palette.constant" userData="constant" styleClass="palette-item" />
                         <Label text="%palette.led" userData="led" styleClass="palette-item" />
                         <Label text="%palette.sevenSegment" userData="seven-segment" styleClass="palette-item" />
+                        <Label text="%palette.probe" userData="probe" styleClass="palette-item" />
                         <Label text="%palette.inputPin" userData="input-pin" styleClass="palette-item" />
                         <Label text="%palette.outputPin" userData="output-pin" styleClass="palette-item" />
                         <Label text="%palette.note" userData="note" styleClass="palette-item" />
@@ -213,6 +217,14 @@
                     <Label text="%properties.name" />
                     <TextField fx:id="nameField" />
                 </VBox>
+                <VBox fx:id="groupRow" styleClass="property-row">
+                    <Label text="%properties.group" />
+                    <TextField fx:id="groupField" />
+                </VBox>
+                <VBox fx:id="bitRow" styleClass="property-row">
+                    <Label text="%properties.bit" />
+                    <TextField fx:id="bitField" />
+                </VBox>
                 <VBox fx:id="textRow" styleClass="property-row">
                     <Label text="%properties.text" />
                     <TextField fx:id="textField" />
@@ -236,6 +248,41 @@
                 <HBox fx:id="breadcrumbs" styleClass="breadcrumbs" />
             </HBox>
             <StackPane fx:id="board" styleClass="board" VBox.vgrow="ALWAYS" />
+            <VBox fx:id="analyzerPanel" styleClass="analyzer-panel">
+                <HBox styleClass="analyzer-bar">
+                    <Label text="%analyzer.title" styleClass="analyzer-title" />
+                    <Button text="%analyzer.zoomIn" onAction="#handleAnalyzerZoomIn">
+                        <tooltip>
+                            <Tooltip text="%analyzer.zoomIn.tip" />
+                        </tooltip>
+                    </Button>
+                    <Button text="%analyzer.zoomOut" onAction="#handleAnalyzerZoomOut">
+                        <tooltip>
+                            <Tooltip text="%analyzer.zoomOut.tip" />
+                        </tooltip>
+                    </Button>
+                    <Button fx:id="analyzerFollowButton" text="%analyzer.follow" onAction="#handleAnalyzerFollow">
+                        <tooltip>
+                            <Tooltip text="%analyzer.follow.tip" />
+                        </tooltip>
+                    </Button>
+                    <Separator orientation="VERTICAL" />
+                    <Label text="%analyzer.trigger" />
+                    <ChoiceBox fx:id="triggerProbeChoice" />
+                    <Label text="%analyzer.triggerValue" />
+                    <ChoiceBox fx:id="triggerValueChoice" />
+                    <ToggleButton fx:id="armButton" text="%analyzer.arm" onAction="#handleArm" />
+                    <Region HBox.hgrow="ALWAYS" />
+                    <Label text="%analyzer.capacity" />
+                    <ChoiceBox fx:id="capacityChoice">
+                        <tooltip>
+                            <Tooltip text="%analyzer.capacity.tip" />
+                        </tooltip>
+                    </ChoiceBox>
+                </HBox>
+                <ScrollPane fx:id="analyzerScroll" styleClass="analyzer-scroll" fitToWidth="true" fitToHeight="true"
+                    hbarPolicy="NEVER" VBox.vgrow="ALWAYS" />
+            </VBox>
         </VBox>
     </center>
 

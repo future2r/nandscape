@@ -866,6 +866,7 @@ public final class BoardView extends Region {
                 case SEVEN_SEGMENT -> drawSevenSegment(g, component, footprint);
                 case INPUT_PIN, OUTPUT_PIN -> drawHeader(g, component, footprint, type.get());
                 case NOTE -> drawNote(g, component, footprint);
+                case PROBE -> drawProbe(g, component);
                 default -> throw new IllegalStateException(type.get().name());
             }
         }
@@ -1124,6 +1125,27 @@ public final class BoardView extends Region {
         g.fillRect(corner, py(y + 1) - size / 3, size / 1.5, size / 1.5);
         text(g, component.property("name").orElse(component.id()), input ? x + 1.9 : x + 2.1, y + 1, 0.8,
                 this.silkscreenColor, input ? TextAlignment.RIGHT : TextAlignment.LEFT, true);
+    }
+
+    /// A test point: a gold loop to hook a probe to, with the name of its row in the analyzer beside it.
+    private void drawProbe(final GraphicsContext g, final Component component) {
+        final var x = component.x();
+        final var y = component.y();
+        lead(g, x, y + 1, x + 1.2, y + 1);
+        final var r = 0.7 * scale();
+        final var cx = px(x + 1.9);
+        final var cy = py(y + 1);
+        final var gold = color(this.goldColor);
+        g.setStroke(gold.darker());
+        g.setLineWidth(Math.max(1, 0.32 * scale()));
+        g.strokeOval(cx - r, cy - r, 2 * r, 2 * r);
+        g.setStroke(gold.interpolate(Color.WHITE, 0.4));
+        g.setLineWidth(Math.max(1, 0.14 * scale()));
+        g.strokeArc(cx - r, cy - r, 2 * r, 2 * r, 60, 120, ArcType.OPEN);
+        if (!this.glyph) {
+            text(g, component.property("name").orElse(component.id()), x + 3.3, y + 1, 0.75, this.silkscreenColor,
+                    TextAlignment.LEFT, true);
+        }
     }
 
     private void drawNote(final GraphicsContext g, final Component component, final Footprint footprint) {

@@ -93,6 +93,7 @@ public record Footprint(int width, int height, List<Pad> pads) {
             case CLOCK -> new Footprint(5, 4, List.of(new Pad("Y", 5, 2, true)));
             case CONSTANT -> new Footprint(3, 2, List.of(new Pad("Y", 3, 1, true)));
             case LED -> new Footprint(3, 2, List.of(new Pad("A", 0, 1, false)));
+            case PROBE -> new Footprint(3, 2, List.of(new Pad("A", 0, 1, false)));
             case OUTPUT_PIN -> new Footprint(4, 2, List.of(new Pad("A", 0, 1, false)));
             case SEVEN_SEGMENT -> {
                 final var inputs = type.inputs(0);

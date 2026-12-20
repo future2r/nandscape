@@ -38,7 +38,7 @@ public final class Editor {
             Map.entry(PrimitiveType.CLOCK, "y"), Map.entry(PrimitiveType.CONSTANT, "k"),
             Map.entry(PrimitiveType.LED, "d"), Map.entry(PrimitiveType.SEVEN_SEGMENT, "ds"),
             Map.entry(PrimitiveType.INPUT_PIN, "p"), Map.entry(PrimitiveType.OUTPUT_PIN, "p"),
-            Map.entry(PrimitiveType.NOTE, "t"));
+            Map.entry(PrimitiveType.NOTE, "t"), Map.entry(PrimitiveType.PROBE, "tp"));
     private static final String INSTANCE_PREFIX = "x";
     private static final String JUNCTION_PREFIX = "j";
     private static final String PIN_NAME = "name";
@@ -478,10 +478,12 @@ public final class Editor {
         }
         final var changed = value.get().equals(property.get().defaultValue()) ? component.get().without(key)
                 : component.get().with(key, value.get());
+        final var pin = changed.primitive().filter(PrimitiveType::isPin).isPresent();
         if (property.get() == Property.NAME && circuit.components().stream()
-                .filter(c -> !c.id().equals(componentId) && c.primitive().filter(PrimitiveType::isPin).isPresent())
+                .filter(c -> !c.id().equals(componentId) && (pin ? c.primitive().filter(PrimitiveType::isPin)
+                        : c.primitive().filter(PrimitiveType.PROBE::equals)).isPresent())
                 .anyMatch(c -> Circuit.pinName(c).equals(Circuit.pinName(changed)))) {
-            // the pins of a circuit are told apart by their names
+            // the pins of a circuit are told apart by their names, and so are its probes in the analyzer
             return Outcome.INVALID;
         }
         var base = circuit;

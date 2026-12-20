@@ -9,9 +9,11 @@ canvas looks like a circuit board, the components like chips on it.
 ## Features
 
 - **Components:** gates (NOT, AND, OR, NAND, NOR, XOR; 2–4 inputs, adjustable delay), switches, buttons, clocks,
-  constants, LEDs, 7-segment displays, pins and notes.
+  constants, LEDs, 7-segment displays, probes, pins and notes.
 - **Simulation:** values 0, 1 and X, gate delays, random power-up values from a settable seed, detection of oscillation;
   real time, slow motion down to one tick per second, or step by step from clock edge to clock edge.
+- **Logic analyzer:** a row per probe anywhere in the hierarchy, groups of probes shown as a number, zoom from
+  seconds down to single ticks, a cursor with the values at that time, and a trigger that marks a chosen change.
 - **Hierarchy:** a selection becomes a sub-circuit; a double-click opens its chip as a glass box while the simulation
   runs. Hierarchy tree, tabs and path bar show where you are.
 - **Library and examples:** adders, multiplexer, decoder, latches, flip-flops, counters and a 7-segment decoder, all
@@ -40,6 +42,8 @@ ending on a wire branches off it). F5 starts the simulation; click switches and 
 | Double-click, Ctrl+double-click or Ctrl+Enter on a chip | Open it as a glass box, in a tab of its own |
 | Ctrl+wheel, wheel, Shift+wheel | Zoom, scroll vertically, horizontally |
 | Middle button or Space+drag | Pan |
+| Ctrl+L | Show or hide the logic analyzer |
+| Analyzer: wheel, drag or Shift+wheel, click, Esc | Zoom, move in time, set the cursor, remove it |
 
 On macOS the menu shortcuts use Cmd instead of Ctrl.
 

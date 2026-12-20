@@ -220,3 +220,49 @@
 .circuit-tabs > .tab-content-area {
     -fx-pref-height: 0;
 }
+
+/* the logic analyzer below the board: traces in the signal colors, on the background of the application */
+.analyzer-panel {
+    -fx-pref-height: 240;
+    -fx-min-height: 120;
+    -fx-border-color: -fx-box-border transparent transparent transparent;
+}
+
+.analyzer-bar {
+    -fx-alignment: center-left;
+    -fx-spacing: 6;
+    -fx-padding: 4 8;
+    -fx-background-color: derive(-fx-background, -4%);
+    -fx-border-color: transparent transparent -fx-box-border transparent;
+}
+
+.analyzer-title {
+    -fx-font-weight: bold;
+}
+
+.analyzer-scroll,
+.analyzer-scroll > .viewport {
+    -fx-background-color: -fx-control-inner-background;
+    -fx-background-insets: 0;
+    -fx-padding: 0;
+}
+
+.analyzer-view {
+    -text-color: -fx-text-background-color;
+    -grid-color: derive(-fx-control-inner-background, -12%);
+    -trace-color: #1d9e75;
+    -unknown-color: -nandscape-signal-unknown;
+    -group-color: #1d9e75;
+    -cursor-color: #3b7fd6;
+    -trigger-color: #ba7517;
+}
+
+@media (prefers-color-scheme: dark) {
+    .analyzer-view {
+        -grid-color: derive(-fx-control-inner-background, 25%);
+        -trace-color: #4fd1a1;
+        -group-color: #4fd1a1;
+        -cursor-color: #6fa8ff;
+        -trigger-color: #f3a73e;
+    }
+}

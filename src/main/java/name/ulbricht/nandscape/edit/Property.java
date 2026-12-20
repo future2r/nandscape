@@ -33,8 +33,14 @@ public enum Property {
     /// The color of an LED: `red`, `green` or `yellow`.
     COLOR("color", "red", Set.of(PrimitiveType.LED)),
 
-    /// The name of a pin of a circuit; empty for the id of the component.
-    NAME("name", "", Set.of(PrimitiveType.INPUT_PIN, PrimitiveType.OUTPUT_PIN)),
+    /// The name of a pin of a circuit or of a probe; empty for the id of the component.
+    NAME("name", "", Set.of(PrimitiveType.INPUT_PIN, PrimitiveType.OUTPUT_PIN, PrimitiveType.PROBE)),
+
+    /// The group of a probe: probes of one circuit with the same group are also shown as one number.
+    GROUP("group", "", Set.of(PrimitiveType.PROBE)),
+
+    /// The bit of a probe in the number of its group: 0 (the lowest) to 15.
+    BIT("bit", "0", Set.of(PrimitiveType.PROBE)),
 
     /// The text of a note.
     TEXT("text", "", Set.of(PrimitiveType.NOTE));
@@ -45,7 +51,9 @@ public enum Property {
     private static final double MIN_FREQUENCY = 0.1;
     private static final double MAX_FREQUENCY = 1000;
     private static final int MAX_DELAY = 1000;
+    private static final int MAX_BIT = 15;
     private static final Pattern WHOLE_DIGIT = Pattern.compile("\\d?");
+    private static final Pattern TWO_DIGITS = Pattern.compile("\\d{0,2}");
     private static final Pattern WHOLE_NUMBER = Pattern.compile("\\d{0,4}");
     private static final Pattern DECIMAL_NUMBER = Pattern.compile("\\d{0,4}([.,]\\d{0,3})?");
     private static final Pattern NAME_PATTERN = Pattern.compile("[^.\\s]*");
@@ -101,7 +109,8 @@ public enum Property {
             case INPUTS -> WHOLE_DIGIT.matcher(text).matches();
             case DELAY -> WHOLE_NUMBER.matcher(text).matches();
             case FREQUENCY -> DECIMAL_NUMBER.matcher(text).matches();
-            case NAME -> NAME_PATTERN.matcher(text).matches();
+            case NAME, GROUP -> NAME_PATTERN.matcher(text).matches();
+            case BIT -> TWO_DIGITS.matcher(text).matches();
             case INITIAL, VALUE, COLOR, TEXT -> true;
         };
     }
@@ -118,7 +127,9 @@ public enum Property {
             case INITIAL, VALUE -> value.equals("0") || value.equals("1") ? Optional.of(value) : Optional.empty();
             case FREQUENCY -> frequency(value);
             case COLOR -> COLORS.contains(value) ? Optional.of(value) : Optional.empty();
-            case NAME -> value.contains(".") || value.chars().anyMatch(Character::isWhitespace) ? Optional.empty()
+            case BIT -> integer(value, 0, MAX_BIT);
+            case NAME, GROUP -> value.contains(".") || value.chars().anyMatch(Character::isWhitespace)
+                    ? Optional.empty()
                     : Optional.of(value);
             case TEXT -> Optional.of(value);
         };

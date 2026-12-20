@@ -169,7 +169,7 @@ class MainViewTest {
                     }
                 }
             }
-            assertEquals(28, count);
+            assertEquals(29, count);
             return null;
         });
     }
@@ -372,6 +372,10 @@ class MainViewTest {
             // the example of the library, counted up to 7
             window.viewModel.openExample("counter-with-display");
             final var board = window.viewModel.board();
+            // the analyzer shows the counting so far
+            board.analyzer().visibleProperty().set(true);
+            board.analyzer().zoomOut(1, 0);
+            board.analyzer().zoomOut(1, 0);
             while (!"1110000".equals(segments(board))) {
                 board.step();
             }

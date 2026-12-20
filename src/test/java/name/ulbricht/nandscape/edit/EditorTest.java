@@ -157,6 +157,21 @@ class EditorTest {
     }
 
     @Test
+    void probeNamesAreUniqueAmongProbesButMayRepeatAPinName() {
+        final var editor = empty();
+        final var pin = editor.place("output-pin", 0, 0).orElseThrow();
+        final var first = editor.place("probe", 0, 6).orElseThrow();
+        final var second = editor.place("probe", 0, 12).orElseThrow();
+        assertEquals(Outcome.DONE, editor.setProperty(pin, "name", "Q"));
+
+        assertEquals(Outcome.DONE, editor.setProperty(first, "name", "Q"));
+        assertEquals(Outcome.INVALID, editor.setProperty(second, "name", "Q"));
+        // the id is the name of a probe without one
+        assertEquals(Outcome.INVALID, editor.setProperty(first, "name", second));
+        assertEquals(Outcome.DONE, editor.setProperty(second, "name", "Q1"));
+    }
+
+    @Test
     void propertiesAreCheckedAndDefaultsAreNotStored() {
         final var editor = empty();
         editor.place("nand", 0, 0);

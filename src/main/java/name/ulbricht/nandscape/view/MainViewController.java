@@ -7,16 +7,20 @@ import java.util.Map;
 
 import javafx.application.ColorScheme;
 import javafx.application.Platform;
+import javafx.beans.binding.Bindings;
 import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
 import javafx.scene.Node;
+import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
+import javafx.scene.control.CheckMenuItem;
 import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.RadioMenuItem;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
 import javafx.scene.control.TextField;
@@ -40,6 +44,7 @@ import name.ulbricht.nandscape.edit.Property;
 import name.ulbricht.nandscape.settings.Appearance;
 import name.ulbricht.nandscape.settings.Settings;
 import name.ulbricht.nandscape.settings.WindowState;
+import name.ulbricht.nandscape.sim.Logic;
 import name.ulbricht.nandscape.sim.Simulation;
 
 /// Connects the controls of the main window with the [MainViewModel]: it only binds and forwards.
@@ -54,6 +59,23 @@ public final class MainViewController {
     private MainViewModel viewModel;
     @FXML
     private RadioMenuItem systemMenuItem;
+    @FXML
+    private CheckMenuItem analyzerMenuItem;
+    @FXML
+    private VBox analyzerPanel;
+    @FXML
+    private ScrollPane analyzerScroll;
+    @FXML
+    private Button analyzerFollowButton;
+    @FXML
+    private ChoiceBox<String> triggerProbeChoice;
+    @FXML
+    private ChoiceBox<Logic> triggerValueChoice;
+    @FXML
+    private ToggleButton armButton;
+    @FXML
+    private ChoiceBox<Integer> capacityChoice;
+    private AnalyzerView analyzerView;
     @FXML
     private RadioMenuItem lightMenuItem;
     @FXML
@@ -114,6 +136,14 @@ public final class MainViewController {
     @FXML
     private TextField nameField;
     @FXML
+    private VBox groupRow;
+    @FXML
+    private TextField groupField;
+    @FXML
+    private VBox bitRow;
+    @FXML
+    private TextField bitField;
+    @FXML
     private VBox textRow;
     @FXML
     private TextField textField;
@@ -149,6 +179,7 @@ public final class MainViewController {
     private void initialize() {
         this.statusLabel.textProperty().bind(this.viewModel.statusProperty());
         initializeBoard();
+        initializeAnalyzer();
         initializeEditing();
         initializeHierarchy();
         initializeProperties();
@@ -283,6 +314,31 @@ public final class MainViewController {
     }
 
     @FXML
+    private void handleAnalyzerZoomIn() {
+        this.analyzerView.zoomIn();
+    }
+
+    @FXML
+    private void handleAnalyzerZoomOut() {
+        this.analyzerView.zoomOut();
+    }
+
+    @FXML
+    private void handleAnalyzerFollow() {
+        this.viewModel.board().analyzer().follow();
+    }
+
+    @FXML
+    private void handleArm() {
+        final var analyzer = this.viewModel.board().analyzer();
+        if (analyzer.armedProperty().get()) {
+            analyzer.disarm();
+        } else {
+            analyzer.arm();
+        }
+    }
+
+    @FXML
     private void handleRun() {
         this.viewModel.board().toggleRunning();
     }
@@ -307,6 +363,52 @@ public final class MainViewController {
     /// @return the board view
     BoardView getBoardView() {
         return this.boardView;
+    }
+
+    private void initializeAnalyzer() {
+        final var analyzer = this.viewModel.board().analyzer();
+        this.analyzerView = new AnalyzerView(analyzer);
+        this.analyzerScroll.setContent(this.analyzerView);
+        this.analyzerPanel.visibleProperty().bind(analyzer.visibleProperty());
+        this.analyzerPanel.managedProperty().bind(this.analyzerPanel.visibleProperty());
+        this.analyzerMenuItem.selectedProperty().bindBidirectional(analyzer.visibleProperty());
+        this.analyzerFollowButton.disableProperty().bind(analyzer.followingProperty());
+        this.triggerProbeChoice.setItems(analyzer.triggerChoices());
+        this.triggerProbeChoice.valueProperty().bindBidirectional(analyzer.triggerProbeProperty());
+        this.triggerValueChoice.getItems().setAll(Logic.ZERO, Logic.ONE);
+        this.triggerValueChoice.setConverter(new StringConverter<>() {
+            @Override
+            public String toString(final Logic value) {
+                return value == null ? "" : String.valueOf(value.symbol());
+            }
+
+            @Override
+            public Logic fromString(final String text) {
+                throw new UnsupportedOperationException();
+            }
+        });
+        this.triggerValueChoice.valueProperty().bindBidirectional(analyzer.triggerValueProperty());
+        this.armButton.disableProperty().bind(Bindings.isEmpty(analyzer.triggerChoices()));
+        analyzer.armedProperty().subscribe(this.armButton::setSelected);
+        this.capacityChoice.getItems().setAll(Settings.ANALYZER_CAPACITIES);
+        this.capacityChoice.setConverter(new StringConverter<>() {
+            @Override
+            public String toString(final Integer capacity) {
+                return capacity == null ? "" : Messages.format("analyzer.events", capacity);
+            }
+
+            @Override
+            public Integer fromString(final String text) {
+                throw new UnsupportedOperationException();
+            }
+        });
+        this.capacityChoice.setValue(analyzer.capacityProperty().get());
+        analyzer.capacityProperty().subscribe(value -> this.capacityChoice.setValue(value.intValue()));
+        this.capacityChoice.setOnAction(_ -> {
+            if (this.capacityChoice.getValue() != null) {
+                analyzer.capacityProperty().set(this.capacityChoice.getValue());
+            }
+        });
     }
 
     private void initializeBoard() {
@@ -553,14 +655,16 @@ public final class MainViewController {
         this.propertiesDetails.managedProperty().bind(this.propertiesDetails.visibleProperty());
         final var rows = Map.of(Property.INPUTS, this.inputsRow, Property.DELAY, this.delayRow, Property.INITIAL,
                 this.initialRow, Property.FREQUENCY, this.frequencyRow, Property.VALUE, this.valueRow,
-                Property.COLOR, this.colorRow, Property.NAME, this.nameRow, Property.TEXT, this.textRow);
+                Property.COLOR, this.colorRow, Property.NAME, this.nameRow, Property.TEXT, this.textRow,
+                Property.GROUP, this.groupRow, Property.BIT, this.bitRow);
         rows.forEach((property, row) -> {
             row.visibleProperty().bind(properties.availableProperty(property));
             row.managedProperty().bind(row.visibleProperty());
             row.disableProperty().bind(properties.editableProperty().not());
         });
         Map.of(Property.DELAY, this.delayField, Property.FREQUENCY,
-                this.frequencyField, Property.NAME, this.nameField, Property.TEXT, this.textField)
+                this.frequencyField, Property.NAME, this.nameField, Property.TEXT, this.textField,
+                Property.GROUP, this.groupField, Property.BIT, this.bitField)
                 .forEach((property, field) -> {
                     // keys that cannot lead to a valid value are refused while typing
                     field.setTextFormatter(new TextFormatter<String>(

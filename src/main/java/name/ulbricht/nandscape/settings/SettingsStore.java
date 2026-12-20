@@ -16,6 +16,7 @@ public final class SettingsStore {
     private static final String WINDOW = "window";
     private static final String APPEARANCE = "appearance";
     private static final String RECENT = "recent";
+    private static final String ANALYZER_CAPACITY = "analyzerCapacity";
 
     private static final System.Logger LOGGER = System.getLogger(SettingsStore.class.getName());
 
@@ -30,7 +31,8 @@ public final class SettingsStore {
     ///
     /// @return the stored values, with defaults for what is missing
     public Settings load() {
-        return new Settings(loadWindow(), loadAppearance(), loadRecentFiles());
+        return new Settings(loadWindow(), loadAppearance(), loadRecentFiles(),
+                this.preferences.getInt(ANALYZER_CAPACITY, Settings.DEFAULT_ANALYZER_CAPACITY));
     }
 
     /// Stores the settings.
@@ -40,6 +42,7 @@ public final class SettingsStore {
         settings.window().ifPresent(this::saveWindow);
         this.preferences.put(APPEARANCE, settings.appearance().name());
         saveRecentFiles(settings.recentFiles());
+        this.preferences.putInt(ANALYZER_CAPACITY, settings.analyzerCapacity());
         try {
             this.preferences.flush();
         } catch (final BackingStoreException e) {
