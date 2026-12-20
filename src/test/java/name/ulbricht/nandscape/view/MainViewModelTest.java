@@ -17,6 +17,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import name.ulbricht.nandscape.Messages;
 import name.ulbricht.nandscape.edit.Editor;
+import name.ulbricht.nandscape.model.Component;
 import name.ulbricht.nandscape.model.Endpoint;
 import name.ulbricht.nandscape.settings.Appearance;
 import name.ulbricht.nandscape.settings.Settings;
@@ -429,6 +430,47 @@ class MainViewModelTest {
         board.undo();
         board.undo();
         assertEquals(4, board.editor().circuit().components().size());
+    }
+
+    @Test
+    void instancesOfSubCircuitsArePastedUnlessACircuitWouldContainItself() {
+        final var board = this.viewModel.board();
+        board.place("not", 10, 0);
+        board.selectAll();
+        this.dialogs.names.add("Inverter");
+        this.viewModel.extractSelection();
+        board.selectAll();
+        this.viewModel.copy();
+
+        this.viewModel.paste();
+        assertEquals(List.of("inverter", "inverter"),
+                board.editor().circuit().components().stream().map(Component::type).toList());
+
+        // inside the inverter, an inverter would contain itself
+        board.open(Location.withoutInstance("inverter"));
+        this.viewModel.paste();
+        assertEquals(Messages.format("status.containsItself"), board.hintProperty().get());
+        assertEquals(1, board.editor().circuit().components().size());
+
+        // a new project does not have the inverter
+        this.dialogs.answers.add(Dialogs.Answer.DISCARD);
+        this.viewModel.newProject();
+        this.viewModel.paste();
+        assertEquals(Messages.format("status.unknownCircuit"), board.hintProperty().get());
+        assertTrue(board.editor().circuit().components().isEmpty());
+    }
+
+    @Test
+    void savingReplacesTheFileAndLeavesNothingElseBehind() throws Exception {
+        final var file = this.folder.resolve("project.nandscape");
+        Files.writeString(file, "old");
+        this.viewModel.board().place("led", 0, 0);
+        this.dialogs.files.add(file);
+        assertTrue(this.viewModel.saveAs());
+        assertTrue(Files.readString(file).contains("type=\"led\""));
+        try (var files = Files.list(this.folder)) {
+            assertEquals(List.of(file), files.toList());
+        }
     }
 
     @Test

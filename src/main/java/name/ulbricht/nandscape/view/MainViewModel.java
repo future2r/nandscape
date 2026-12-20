@@ -4,8 +4,10 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -305,7 +307,7 @@ public final class MainViewModel {
         }
         try {
             final var project = new ProjectReader().read(
-                    new ByteArrayInputStream(text.get().getBytes(StandardCharsets.UTF_8)));
+                    new ByteArrayInputStream(text.get().getBytes(StandardCharsets.UTF_8)), false);
             project.circuit(Fragment.CIRCUIT_ID).ifPresent(circuit -> this.board.paste(Fragment.of(circuit)));
         } catch (FormatException | IOException _) {
             // not ours
@@ -351,8 +353,8 @@ public final class MainViewModel {
 
     private boolean write(final Path path) {
         final var project = this.board.project();
-        try (var output = Files.newOutputStream(path)) {
-            new ProjectWriter().write(project, output);
+        try {
+            writeSafely(project, path);
         } catch (final IOException e) {
             this.dialogs.showError(Messages.format("file.writeError", path.getFileName(), e.getMessage()));
             return false;
@@ -363,6 +365,25 @@ public final class MainViewModel {
         remember(path);
         updateTitle();
         return true;
+    }
+
+    /// Writes into a new file next to the target first and then puts it in the target's place, so that a failed
+    /// save leaves the file saved before as it was.
+    private static void writeSafely(final Project project, final Path path) throws IOException {
+        final var folder = path.toAbsolutePath().getParent();
+        final var temporary = Files.createTempFile(folder, "." + path.getFileName(), ".tmp");
+        try {
+            try (var output = Files.newOutputStream(temporary)) {
+                new ProjectWriter().write(project, output);
+            }
+            try {
+                Files.move(temporary, path, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException _) {
+                Files.move(temporary, path, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(temporary);
+        }
     }
 
     private void remember(final Path path) {

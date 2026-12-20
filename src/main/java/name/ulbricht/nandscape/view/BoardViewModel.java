@@ -821,6 +821,16 @@ public final class BoardViewModel {
         if (refusedAsReadOnly() || fragment.isEmpty()) {
             return false;
         }
+        final var types = fragment.components().stream().map(Component::type).distinct().toList();
+        if (types.stream().anyMatch(type -> PrimitiveType.of(type).isEmpty()
+                && this.editor.lookup(type).isEmpty())) {
+            setHint("status.unknownCircuit");
+            return false;
+        }
+        if (types.stream().anyMatch(this.editor::wouldContainItself)) {
+            setHint("status.containsItself");
+            return false;
+        }
         for (var step = 1; step <= PASTE_TRIES; step++) {
             final var offset = PASTE_OFFSET * step;
             final var pasted = new ArrayList<Set<String>>();

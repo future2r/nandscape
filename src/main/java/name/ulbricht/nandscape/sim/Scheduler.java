@@ -97,11 +97,15 @@ public final class Scheduler {
         }
     }
 
-    /// Advances to the next clock edge and lets the circuit settle at once, also while paused and in slow motion.
+    /// Advances to the next clock edge and lets the circuit settle at once, also while paused, in slow motion and
+    /// after a halt.
     ///
     /// @param nanoTime the current wall-clock time in nanoseconds
     /// @return `false` if the circuit has no clock
     public boolean step(final long nanoTime) {
+        if (this.simulation.isHalted()) {
+            this.simulation.resume();
+        }
         final var stepped = this.simulation.stepToNextClockEdge();
         if (this.simulation.isHalted()) {
             this.running = false;

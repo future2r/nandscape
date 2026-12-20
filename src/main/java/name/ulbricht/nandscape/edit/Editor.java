@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -477,6 +478,12 @@ public final class Editor {
         }
         final var changed = value.get().equals(property.get().defaultValue()) ? component.get().without(key)
                 : component.get().with(key, value.get());
+        if (property.get() == Property.NAME && circuit.components().stream()
+                .filter(c -> !c.id().equals(componentId) && c.primitive().filter(PrimitiveType::isPin).isPresent())
+                .anyMatch(c -> Circuit.pinName(c).equals(Circuit.pinName(changed)))) {
+            // the pins of a circuit are told apart by their names
+            return Outcome.INVALID;
+        }
         var base = circuit;
         if (overlapsAny(circuit.components(), changed, Set.of())) {
             // a component that grows makes room: everything below it moves down by as many rows
@@ -516,7 +523,8 @@ public final class Editor {
     /// @param fragment the fragment
     /// @param dx       the columns to move the fragment by
     /// @param dy       the rows to move the fragment by
-    /// @return the ids of the inserted components and junctions, or empty if a component would overlap another
+    /// @return the ids of the inserted components and junctions, or empty if a component would overlap another;
+    ///         wires at pins that an instance does not have in this project are left out
     public Optional<Set<String>> paste(final Fragment fragment, final int dx, final int dy) {
         final var circuit = circuit();
         final var ids = new HashMap<String, String>();
@@ -542,13 +550,20 @@ public final class Editor {
         }
         final var wires = new ArrayList<>(circuit.wires());
         for (final var wire : fragment.wires()) {
-            if (ids.containsKey(owner(wire.from())) && ids.containsKey(owner(wire.to()))) {
+            // a circuit of the target project may have other pins than the one the fragment was copied from
+            if (ids.containsKey(owner(wire.from())) && ids.containsKey(owner(wire.to()))
+                    && hasPad(fragment, wire.from()) && hasPad(fragment, wire.to())) {
                 wires.add(new Wire(rename(wire.from(), ids), rename(wire.to(), ids),
                         wire.points().stream().map(p -> new Point(p.x() + dx, p.y() + dy)).toList()));
             }
         }
         replace(new Circuit(circuit.id(), circuit.name(), components, junctions, wires));
         return Optional.of(Set.copyOf(ids.values()));
+    }
+
+    private boolean hasPad(final Fragment fragment, final Endpoint endpoint) {
+        return !(endpoint instanceof final Endpoint.PinEnd pin) || fragment.components().stream()
+                .filter(c -> c.id().equals(pin.component())).anyMatch(c -> footprint(c).pad(pin.pin()).isPresent());
     }
 
     // ---- hierarchy ----
@@ -818,12 +833,16 @@ public final class Editor {
     private Outcome replaceIfOneDriver(final Circuit changed) {
         final var previous = this.project;
         replace(changed);
-        try {
-            new Compiler(this.library).compile(this.project);
-        } catch (final CompileException e) {
-            if (e.problem() == CompileException.Problem.TWO_DRIVERS) {
-                this.project = previous;
-                return Outcome.TWO_DRIVERS;
+        // the edited circuit is checked on its own, as the main circuit, so that it counts also while no other
+        // circuit uses it, and then the whole project, where a changed pin may join nets outside
+        for (final var main : new LinkedHashSet<>(List.of(this.circuitId, this.project.main()))) {
+            try {
+                new Compiler(this.library).compile(new Project(main, this.project.circuits()));
+            } catch (final CompileException e) {
+                if (e.problem() == CompileException.Problem.TWO_DRIVERS) {
+                    this.project = previous;
+                    return Outcome.TWO_DRIVERS;
+                }
             }
         }
         return Outcome.DONE;
@@ -833,8 +852,54 @@ public final class Editor {
         if (isReadOnly()) {
             throw new IllegalStateException("The library circuit " + this.circuitId + " cannot be changed");
         }
+        final var renamed = pinChanges(this.project.circuit(circuit.id()).orElse(circuit), circuit);
         this.project = new Project(this.project.main(), this.project.circuits().stream()
-                .map(c -> c.id().equals(circuit.id()) ? circuit : c).toList());
+                .map(c -> c.id().equals(circuit.id()) ? circuit : followPins(c, circuit.id(), renamed)).toList());
+    }
+
+    /// Finds the pins whose name changed or that are gone: old name to new name, or to empty if the pin is gone.
+    private static Map<String, Optional<String>> pinChanges(final Circuit before, final Circuit after) {
+        final var changes = new HashMap<String, Optional<String>>();
+        final var pins = new ArrayList<>(before.inputPins());
+        pins.addAll(before.outputPins());
+        for (final var pin : pins) {
+            final var now = after.component(pin.id()).filter(c -> c.type().equals(pin.type())).map(Circuit::pinName);
+            if (!now.equals(Optional.of(Circuit.pinName(pin)))) {
+                changes.put(Circuit.pinName(pin), now);
+            }
+        }
+        return changes;
+    }
+
+    /// Moves the wires at instances of a circuit to the new names of its pins; wires at pins that are gone go.
+    private static Circuit followPins(final Circuit circuit, final String type,
+            final Map<String, Optional<String>> changes) {
+        if (changes.isEmpty()) {
+            return circuit;
+        }
+        final var instances = new HashSet<String>();
+        circuit.components().stream().filter(c -> c.type().equals(type)).forEach(c -> instances.add(c.id()));
+        if (instances.isEmpty()) {
+            return circuit;
+        }
+        final var wires = new ArrayList<Wire>();
+        for (final var wire : circuit.wires()) {
+            final var from = follow(wire.from(), instances, changes);
+            final var to = follow(wire.to(), instances, changes);
+            if (from.isPresent() && to.isPresent()) {
+                wires.add(new Wire(from.get(), to.get(), wire.points()));
+            }
+        }
+        return new Circuit(circuit.id(), circuit.name(), circuit.components(), circuit.junctions(), wires);
+    }
+
+    private static Optional<Endpoint> follow(final Endpoint endpoint, final Set<String> instances,
+            final Map<String, Optional<String>> changes) {
+        if (endpoint instanceof final Endpoint.PinEnd pin && instances.contains(pin.component())
+                && changes.containsKey(pin.pin())) {
+            return changes.get(pin.pin()).map(name -> new Endpoint.PinEnd(pin.component(), name));
+        }
+        return Optional.of(endpoint);
     }
 
     private boolean overlapsAny(final Component component, final Set<String> ignored) {

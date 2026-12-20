@@ -18,6 +18,22 @@ class SchedulerTest {
     }
 
     @Test
+    void aStepGoesOnAfterAHalt() {
+        final var simulation = new Simulation(Netlist.builder()
+                .clock("clock", "clk", 10)
+                .gate("n1", GateType.NOT, 1, "a", "b")
+                .gate("n2", GateType.NOT, 1, "b", "c")
+                .gate("n3", GateType.NOT, 1, "c", "a")
+                .build(), 1);
+        simulation.runUntil(1_000_000);
+        assertTrue(simulation.isHalted());
+        final var halted = simulation.time();
+
+        new Scheduler(simulation).step(0);
+        assertTrue(simulation.time() > halted);
+    }
+
+    @Test
     void simulationTimeFollowsWallClockTime() {
         final var simulation = clocked();
         final var scheduler = new Scheduler(simulation);

@@ -159,6 +159,8 @@ class SimulationTest {
         simulation.resume();
         assertFalse(simulation.isHalted());
         assertTrue(simulation.oscillatingNets().isEmpty());
+        // the gates reacted to the last change before the halt: the oscillation goes on
+        assertNotEquals(Long.MAX_VALUE, simulation.nextEventTime());
     }
 
     @Test

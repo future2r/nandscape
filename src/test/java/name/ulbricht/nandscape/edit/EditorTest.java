@@ -299,6 +299,67 @@ class EditorTest {
         assertEquals(Optional.empty(), editor.extract(Set.of("nothing"), "Empty"));
     }
 
+    @Test
+    void wiresAtAnInstanceFollowItsPinsWhenTheyAreRenamedOrDeleted() throws Exception {
+        final var outer = empty();
+        outer.place("switch", 0, 0);
+        outer.place("switch", 0, 4);
+        outer.place("nand", 10, 0);
+        outer.place("led", 30, 0);
+        outer.connect(pin("sw1.Y"), List.of(), pin("u1.A"));
+        outer.connect(pin("sw2.Y"), List.of(), pin("u1.B"));
+        outer.connect(pin("u1.Y"), List.of(), pin("d1.A"));
+        outer.extract(Set.of("u1"), "Gate");
+
+        final var inner = new Editor(outer.project(), "gate", CircuitLibrary.EMPTY);
+        assertEquals(Outcome.DONE, inner.setProperty("p1", "name", "A"));
+        assertTrue(inner.project().circuit("main").orElseThrow().wires()
+                .contains(new Wire(pin("sw1.Y"), pin("x1.A"), List.of())));
+        // two pins with the same name could not be told apart
+        assertEquals(Outcome.INVALID, inner.setProperty("p2", "name", "A"));
+
+        inner.delete(Set.of("p3"), Set.of());
+        final var main = inner.project().circuit("main").orElseThrow();
+        assertEquals(Set.of(new Wire(pin("sw1.Y"), pin("x1.A"), List.of()),
+                new Wire(pin("sw2.Y"), pin("x1.I2"), List.of())), Set.copyOf(main.wires()));
+        // the project still compiles: no wire ends at a pin that is gone
+        new Compiler(CircuitLibrary.EMPTY).compile(inner.project());
+    }
+
+    @Test
+    void pastedWiresAtPinsThatAnInstanceDoesNotHaveHereAreLeftOut() throws Exception {
+        final var editor = empty();
+        editor.place("switch", 0, 0);
+        editor.place("not", 10, 0);
+        editor.place("led", 30, 0);
+        editor.connect(pin("sw1.Y"), List.of(), pin("u1.A"));
+        editor.connect(pin("u1.Y"), List.of(), pin("d1.A"));
+        editor.extract(Set.of("u1"), "Gate");
+        // copied from another project, where the circuit "gate" has a pin I9
+        final var fragment = new Fragment(List.of(Component.of("sw1", "switch", 0, 0),
+                Component.of("x1", "gate", 10, 0), Component.of("d1", "led", 30, 0)), List.of(),
+                List.of(new Wire(pin("sw1.Y"), pin("x1.I9"), List.of()),
+                        new Wire(pin("x1.O1"), pin("d1.A"), List.of())));
+
+        final var ids = editor.paste(fragment, 0, 20).orElseThrow();
+        assertEquals(3, ids.size());
+        final var wires = editor.circuit().wires();
+        assertTrue(wires.contains(new Wire(pin("x2.O1"), pin("d2.A"), List.of())));
+        assertEquals(3, wires.size());
+        new Compiler(CircuitLibrary.EMPTY).compile(editor.project());
+    }
+
+    @Test
+    void twoDriversAreRefusedAlsoInACircuitThatNoOtherUses() {
+        final var main = empty();
+        final var id = main.addCircuit("Unused");
+        final var editor = new Editor(main.project(), id, CircuitLibrary.EMPTY);
+        editor.place("switch", 0, 0);
+        editor.place("switch", 0, 4);
+        assertEquals(Outcome.TWO_DRIVERS, editor.connect(pin("sw1.Y"), List.of(), pin("sw2.Y")));
+        assertTrue(editor.circuit().wires().isEmpty());
+    }
+
     private static Editor empty() {
         return new Editor(new Project("main", List.of(new Circuit("main", "Main", List.of(), List.of(),
                 List.of()))), "main", CircuitLibrary.EMPTY);

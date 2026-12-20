@@ -304,12 +304,12 @@ public final class Simulation {
         while (!this.queue.isEmpty() && this.queue.peek().tick() == tick) {
             outputChanged |= apply(this.queue.poll(), affected);
         }
-        if (outputChanged && tick - this.lastStimulus > SETTLE_LIMIT) {
-            halt(tick);
-            return;
-        }
+        // the gates react before a halt, so that the simulation can go on consistently after resume()
         for (final int index : affected) {
             evaluate(index, (Primitive.Gate) this.primitives.get(index));
+        }
+        if (outputChanged && tick - this.lastStimulus > SETTLE_LIMIT) {
+            halt(tick);
         }
     }
 

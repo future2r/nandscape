@@ -42,6 +42,18 @@ public final class ProjectReader {
     /// @throws FormatException if the content is not a valid project
     /// @throws IOException     if the input cannot be read
     public Project read(final InputStream input) throws FormatException, IOException {
+        return read(input, true);
+    }
+
+    /// Reads a project, optionally without checking that every component type is known. A copied part of a
+    /// circuit uses the circuits of the project it was copied from, which its own text does not contain.
+    ///
+    /// @param input      the content, UTF-8 unless the XML declaration says otherwise
+    /// @param checkTypes `false` to accept instances of circuits that are not in the read project
+    /// @return the project
+    /// @throws FormatException if the content is not a valid project
+    /// @throws IOException     if the input cannot be read
+    public Project read(final InputStream input, final boolean checkTypes) throws FormatException, IOException {
         final var factory = XMLInputFactory.newFactory();
         factory.setProperty(XMLInputFactory.SUPPORT_DTD, false);
         factory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
@@ -49,7 +61,7 @@ public final class ProjectReader {
         try {
             this.xml = factory.createXMLStreamReader(input);
             try {
-                return readProject();
+                return readProject(checkTypes);
             } finally {
                 this.xml.close();
             }
@@ -62,7 +74,7 @@ public final class ProjectReader {
         }
     }
 
-    private Project readProject() throws XMLStreamException, FormatException {
+    private Project readProject(final boolean checkTypes) throws XMLStreamException, FormatException {
         this.xml.nextTag();
         if (!this.xml.getLocalName().equals(ProjectFormat.ROOT)) {
             throw error(Problem.NOT_A_PROJECT);
@@ -86,6 +98,9 @@ public final class ProjectReader {
         final var project = new Project(main, circuits);
         if (project.mainCircuit().isEmpty()) {
             throw new FormatException(Problem.UNKNOWN_MAIN, 0, main);
+        }
+        if (!checkTypes) {
+            return project;
         }
         for (final var circuit : circuits) {
             for (final var component : circuit.components()) {

@@ -1,25 +1,52 @@
 # nandscape
 
-A graphical editor and simulator for digital logic circuits, with Java 27 and JavaFX 27. It is made for teaching: every
-building block that is not a primitive can be opened as a glass box to show what it is made of – from a 7-segment
-decoder down to single NAND gates. The canvas looks like a circuit board, the components like chips on it.
+An editor and simulator for digital logic circuits, made for teaching, with Java 27 and JavaFX 27. Every building block
+can be opened as a glass box to show what it is made of – from a 7-segment decoder down to single NAND gates. The
+canvas looks like a circuit board, the components like chips on it.
 
 ![nandscape: the main window](docs/screenshot.png)
 
-The application is at an early stage. Circuits of gates, switches, buttons, clocks, LEDs and 7-segment displays can
-be drawn and simulated: drag components from the palette onto the board, drag from pin to pin to draw a wire, and
-start the simulation with F5 to operate switches and buttons with the mouse. Projects are saved as
-`.nandscape` files; undo, copy and paste and a properties panel help with editing. A selection can become a
-sub-circuit; a double-click opens its chip as a glass box that shows its inside while the simulation runs, and
-Ctrl+double-click opens it in a tab of its own. A built-in library adds adders, a multiplexer, a decoder, latches,
-flip-flops, counters and a 7-segment decoder; its circuits can be opened but not changed until they are copied into
-the project. The File menu opens examples such as a counter with a 7-segment display. In slow motion signals travel
-at as little as one tick per second, and the seed of the random power-up values can be set in the Simulation menu.
+## Features
+
+- **Components:** gates (NOT, AND, OR, NAND, NOR, XOR; 2–4 inputs, adjustable delay), switches, buttons, clocks,
+  constants, LEDs, 7-segment displays, pins and notes.
+- **Simulation:** values 0, 1 and X, gate delays, random power-up values from a settable seed, detection of oscillation;
+  real time, slow motion down to one tick per second, or step by step from clock edge to clock edge.
+- **Hierarchy:** a selection becomes a sub-circuit; a double-click opens its chip as a glass box while the simulation
+  runs. Hierarchy tree, tabs and path bar show where you are.
+- **Library and examples:** adders, multiplexer, decoder, latches, flip-flops, counters and a 7-segment decoder, all
+  built from gates; examples such as a counter with a display. Library circuits become editable after "Copy into
+  project".
+- **Editing:** drag and drop, wires with corners and junctions, undo/redo, clipboard, properties panel, zoom and pan;
+  projects are saved as `.nandscape` files (XML).
+- English and German, light and dark appearance.
+
+## Installation
+
+Unpack the ZIP for your system from the releases and start `nandscape.exe` (Windows) or `bin/nandscape` (Linux). It
+brings its own Java runtime. The application is not signed, so Windows SmartScreen may ask once before running it.
+
+## Usage
+
+Drag components from the palette onto the board and drag from pin to pin to draw a wire (clicks on the way set corners;
+ending on a wire branches off it). F5 starts the simulation; click switches and buttons to operate them.
+
+| Key or mouse | Action |
+|---|---|
+| F5, F6 | Run or pause, step to the next clock edge |
+| Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+Shift+S | New, open, save, save as |
+| Ctrl+Z, Ctrl+Y, Ctrl+X, Ctrl+C, Ctrl+V, Delete, Ctrl+A | Undo, redo, cut, copy, paste, delete, select all |
+| Ctrl+Shift+N, Ctrl+0, Esc | New circuit, fit to window, cancel the wire |
+| Double-click, Ctrl+double-click or Ctrl+Enter on a chip | Open it as a glass box, in a tab of its own |
+| Ctrl+wheel, wheel, Shift+wheel | Zoom, scroll vertically, horizontally |
+| Middle button or Space+drag | Pan |
+
+On macOS the menu shortcuts use Cmd instead of Ctrl.
 
 ## Requirements
 
-- JDK 27, with `JAVA_HOME` pointing to it: Maven runs on it.
-- An entry for this JDK in `~/.m2/toolchains.xml`: compiling, testing, running and packaging use it.
+- JDK 27, with `JAVA_HOME` pointing to it, and an entry for it in `~/.m2/toolchains.xml` (Maven comes with the
+  wrapper):
 
   ```xml
   <toolchains>
@@ -35,23 +62,18 @@ at as little as one tick per second, and the seed of the random power-up values 
   </toolchains>
   ```
 
-Maven itself is provided by the Maven Wrapper.
-
 ## Build and run
 
-| Command | Result |
+| Command (`mvnw.cmd` on Windows) | Result |
 |---|---|
-| `./mvnw verify` | Compiles (warnings are errors), checks the code style with Checkstyle, runs the tests, checks the Javadoc for completeness |
+| `./mvnw verify` | Compiles (warnings are errors), Checkstyle, tests, Javadoc check |
 | `./mvnw compile exec:exec` | Starts the application |
 | `./mvnw -Ppackage package` | Runtime image (`target/image`), application folder (`target/dist/nandscape`) and its ZIP |
 
-On Windows use `mvnw.cmd` instead of `./mvnw`.
-
 ## Releases
 
-A release is a commit whose POM carries the version without `-SNAPSHOT`, with a tag `vX.Y.Z` on it. The example
-releases `1.0.0` from an up-to-date `main` without local changes; `app.version` in `pom.xml` must already be `1.0.0`.
-The quotes are needed in PowerShell.
+A release is a commit with the version without `-SNAPSHOT` and a tag `vX.Y.Z`. To release `1.0.0` from an up-to-date
+`main` without local changes (`app.version` in `pom.xml` already `1.0.0`; the quotes are for PowerShell):
 
 ```
 ./mvnw versions:set "-DnewVersion=1.0.0" "-DgenerateBackupPoms=false"
@@ -65,9 +87,8 @@ git commit -am "Start development of 1.0.1"
 git push origin main v1.0.0
 ```
 
-The tag starts the workflow `release.yml`. It builds and tests the application and publishes a GitHub release with a ZIP
-each for Windows and Linux (x64). The ZIPs contain their own Java runtime and are not signed. If the workflow fails
-because of the code, fix it and release the next version instead of moving the tag.
+The tag starts `release.yml`, which builds, tests and publishes a GitHub release with ZIPs for Windows and Linux (x64).
+If it fails because of the code, fix it and release the next version instead of moving the tag.
 
 ## License
 
