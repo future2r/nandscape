@@ -3,10 +3,12 @@ package name.ulbricht.nandscape.view;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
@@ -64,6 +66,9 @@ public final class BoardViewModel {
             new ReadOnlyStringWrapper(this, "hint", Messages.format("status.ready"));
     private final ReadOnlyStringWrapper simulationStatus = new ReadOnlyStringWrapper(this, "simulationStatus");
     private final ReadOnlyBooleanWrapper running = new ReadOnlyBooleanWrapper(this, "running");
+    private final Set<String> glassBoxes = new LinkedHashSet<>();
+    private Location location = Location.main(MAIN);
+    private Consumer<Location> onOpen = _ -> { };
     private final ReadOnlyLongWrapper revision = new ReadOnlyLongWrapper(this, "revision");
 
     private Editor editor;
@@ -99,7 +104,15 @@ public final class BoardViewModel {
     /// @param clock the wall-clock time in nanoseconds, as from [System#nanoTime()]
     public BoardViewModel(final LongSupplier clock) {
         this.clock = clock;
-        setProject(new Project(MAIN, List.of(new Circuit(MAIN, "Main", List.of(), List.of(), List.of()))));
+        setProject(emptyProject());
+    }
+
+    /// Creates a project with an empty main circuit, named in the language of the user interface.
+    ///
+    /// @return the project
+    static Project emptyProject() {
+        return new Project(MAIN, List.of(new Circuit(MAIN, Messages.format("circuit.mainName"), List.of(), List.of(),
+                List.of())));
     }
 
     // ---- observable state ----
@@ -155,12 +168,191 @@ public final class BoardViewModel {
         return preview;
     }
 
+    /// Opens or closes the glass box of a sub-circuit instance in the displayed circuit.
+    ///
+    /// @param componentId the id of the instance; anything else is ignored
+    public void toggleGlassBox(final String componentId) {
+        final var component = this.editor.circuit().component(componentId);
+        if (component.isPresent() && this.editor.definition(component.get()).isPresent()) {
+            toggle(this.glassBoxes, componentId);
+            redraw();
+        }
+    }
+
+    /// Returns the instances whose glass box is open.
+    ///
+    /// @return the ids of the instances in the displayed circuit, in the order they were opened
+    public List<String> openGlassBoxes() {
+        return this.glassBoxes.stream().filter(id -> this.editor.circuit().component(id).isPresent()).toList();
+    }
+
+    /// Returns an editor for the inside of an instance, to draw its glass box.
+    ///
+    /// @param componentId the id of the instance
+    /// @return the editor on the instance's circuit, or empty if the component is no instance
+    public Optional<Editor> inside(final String componentId) {
+        return this.editor.circuit().component(componentId).flatMap(this.editor::definition)
+                .map(definition -> new Editor(this.editor.project(), definition.id(), this.library));
+    }
+
+    // ---- hierarchy ----
+
+    /// Returns where the board looks.
+    ///
+    /// @return the shown circuit and the path of instances to it
+    public Location location() {
+        return this.location;
+    }
+
+    /// Shows another circuit; the selection and open glass boxes are cleared.
+    ///
+    /// @param target where to look; a location that does not exist (any more) shows the main circuit
+    public void open(final Location target) {
+        final var project = this.editor.project();
+        final var editorOn = resolve(project, target);
+        this.location = editorOn.isPresent() ? target : Location.main(project.main());
+        this.editor = editorOn.orElseGet(() -> new Editor(project, project.main(), this.library));
+        this.mode = Mode.NONE;
+        this.glassBoxes.clear();
+        selectOnly(Set.of(), Set.of());
+        redraw();
+    }
+
+    /// Tells whether a location exists in the current project.
+    ///
+    /// @param target the location
+    /// @return `true` if its circuit exists and its path leads to it
+    public boolean exists(final Location target) {
+        return resolve(this.editor.project(), target).isPresent();
+    }
+
+    /// Sets what happens when the user asks to open an instance in a tab of its own.
+    ///
+    /// @param action called with the location of the instance
+    public void setOnOpen(final Consumer<Location> action) {
+        this.onOpen = action;
+    }
+
+    /// Handles a double-click: on a sub-circuit instance it opens or closes its glass box, or, with Ctrl, opens it
+    /// in a tab of its own.
+    ///
+    /// @param x    the column
+    /// @param y    the row
+    /// @param ctrl whether Ctrl is held
+    public void doubleClicked(final double x, final double y, final boolean ctrl) {
+        final var component = this.editor.componentAt(x, y);
+        final var definition = component.flatMap(this.editor::definition);
+        if (definition.isEmpty()) {
+            return;
+        }
+        this.mode = Mode.NONE;
+        if (ctrl) {
+            this.onOpen.accept(this.location.child(component.get().id(), definition.get().id()));
+        } else {
+            toggleGlassBox(component.get().id());
+        }
+    }
+
+    /// Opens an instance inside an open glass box in a tab of its own.
+    ///
+    /// @param instanceId the id of the instance in the displayed circuit
+    /// @param innerId    the id of the instance inside it
+    public void openInside(final String instanceId, final String innerId) {
+        final var outer = this.editor.circuit().component(instanceId);
+        final var outerDefinition = outer.flatMap(this.editor::definition);
+        if (outerDefinition.isEmpty()) {
+            return;
+        }
+        final var inside = new Editor(this.editor.project(), outerDefinition.get().id(), this.library);
+        inside.circuit().component(innerId).flatMap(inside::definition).ifPresent(definition -> this.onOpen.accept(
+                this.location.child(instanceId, outerDefinition.get().id()).child(innerId, definition.id())));
+    }
+
+    /// Opens the selected instance in a tab of its own.
+    ///
+    /// @return `true` if exactly one instance is selected
+    public boolean openSelection() {
+        if (this.selectedIds.size() != 1) {
+            return false;
+        }
+        final var component = this.editor.circuit().component(this.selectedIds.iterator().next());
+        final var definition = component.flatMap(this.editor::definition);
+        definition.ifPresent(d -> this.onOpen.accept(this.location.child(component.get().id(), d.id())));
+        return definition.isPresent();
+    }
+
+    /// Adds an empty circuit to the project.
+    ///
+    /// @param name the name of the circuit
+    /// @return the id of the new circuit
+    public String newCircuit(final String name) {
+        final var ids = new ArrayList<String>();
+        change(() -> {
+            ids.add(this.editor.addCircuit(name));
+            return Editor.Outcome.DONE;
+        });
+        changed();
+        return ids.getFirst();
+    }
+
+    /// Moves the selection into a new circuit and puts an instance of it in its place, which is then selected.
+    ///
+    /// @param name the name of the new circuit
+    /// @return the id of the new circuit, or empty if nothing could be moved or the instance does not fit
+    public Optional<String> extractSelection(final String name) {
+        final var instance = new ArrayList<String>();
+        change(() -> {
+            final var id = this.editor.extract(this.selectedIds, name);
+            id.ifPresent(instance::add);
+            return id.isPresent() ? Editor.Outcome.DONE : Editor.Outcome.OCCUPIED;
+        });
+        if (instance.isEmpty()) {
+            setHint(this.selectedIds.isEmpty() ? "status.nothingSelected" : "status.occupied");
+            return Optional.empty();
+        }
+        selectOnly(Set.of(instance.getFirst()), Set.of());
+        setHint("status.ready");
+        changed();
+        return this.editor.circuit().component(instance.getFirst()).map(Component::type);
+    }
+
+    /// Returns an editor on a circuit of the project, to look into it.
+    ///
+    /// @param circuitId the id of the circuit
+    /// @return the editor
+    public Editor editorOn(final String circuitId) {
+        return new Editor(this.editor.project(), circuitId, this.library);
+    }
+
+    /// Finds the circuit a location shows.
+    ///
+    /// @return an editor on the circuit, or empty if the location does not exist in the project
+    private Optional<Editor> resolve(final Project project, final Location target) {
+        if (project.circuit(target.circuitId()).isEmpty()) {
+            return Optional.empty();
+        }
+        if (target.path().isEmpty()) {
+            return Optional.of(new Editor(project, target.circuitId(), this.library));
+        }
+        var current = new Editor(project, project.main(), this.library);
+        for (final var id : target.path().get()) {
+            final var definition = current.circuit().component(id).flatMap(current::definition);
+            if (definition.isEmpty() || project.circuit(definition.get().id()).isEmpty()) {
+                return Optional.empty();
+            }
+            current = new Editor(project, definition.get().id(), this.library);
+        }
+        return current.circuit().id().equals(target.circuitId()) ? Optional.of(current) : Optional.empty();
+    }
+
     /// Replaces the project and edits its main circuit.
     ///
     /// @param project the project
     public void setProject(final Project project) {
         this.editor = new Editor(project, project.main(), this.library);
+        this.location = Location.main(project.main());
         this.selectedIds.clear();
+        this.glassBoxes.clear();
         this.selectedWires.clear();
         this.sourceValues.clear();
         this.history.clear();
@@ -226,7 +418,20 @@ public final class BoardViewModel {
     /// @param endpoint the pad or junction
     /// @return the value; unknown if the circuit cannot be compiled
     public Logic value(final Endpoint endpoint) {
-        final var net = this.compilation.flatMap(c -> c.net(endpoint.text()));
+        return value("", endpoint);
+    }
+
+    /// Returns the value of the net at a pad or junction inside an instance.
+    ///
+    /// @param prefix   the path of the instance from the displayed circuit, followed by `/`; empty for the displayed
+    ///                 circuit
+    /// @param endpoint the pad or junction inside the instance
+    /// @return the value; unknown if the circuit cannot be compiled
+    public Logic value(final String prefix, final Endpoint endpoint) {
+        if (!this.location.hasValues()) {
+            return Logic.ZERO;
+        }
+        final var net = this.compilation.flatMap(c -> c.net(this.location.prefix() + prefix + endpoint.text()));
         return net.flatMap(n -> this.simulation.map(s -> s.value(n))).orElse(Logic.UNKNOWN);
     }
 
@@ -235,7 +440,18 @@ public final class BoardViewModel {
     /// @param endpoint the pad or junction
     /// @return `true` if the simulation halted because of this net
     public boolean isOscillating(final Endpoint endpoint) {
-        final var net = this.compilation.flatMap(c -> c.net(endpoint.text()));
+        return isOscillating("", endpoint);
+    }
+
+    /// Tells whether the net at a pad or junction inside an instance oscillates.
+    ///
+    /// @param prefix   the path of the instance from the displayed circuit, followed by `/`; empty for the displayed
+    ///                 circuit
+    /// @param endpoint the pad or junction inside the instance
+    /// @return `true` if the simulation halted because of this net
+    public boolean isOscillating(final String prefix, final Endpoint endpoint) {
+        final var net = this.compilation.filter(_ -> this.location.hasValues())
+                .flatMap(c -> c.net(this.location.prefix() + prefix + endpoint.text()));
         return net.isPresent() && this.simulation.map(s -> s.oscillatingNets().contains(net.get())).orElse(false);
     }
 
@@ -245,8 +461,19 @@ public final class BoardViewModel {
     /// @param pin       the name of the pin
     /// @return `true` if no output drives the input
     public boolean isOpenInput(final String component, final String pin) {
-        return this.compilation.map(c -> c.openInputs().contains(new Compilation.OpenInput(component, pin)))
-                .orElse(false);
+        return isOpenInput("", component, pin);
+    }
+
+    /// Tells whether an input inside an instance reads nothing.
+    ///
+    /// @param prefix    the path of the instance from the displayed circuit, followed by `/`; empty for the
+    ///                  displayed circuit
+    /// @param component the id of the component inside the instance
+    /// @param pin       the name of the pin
+    /// @return `true` if no output drives the input
+    public boolean isOpenInput(final String prefix, final String component, final String pin) {
+        return this.location.hasValues() && this.compilation.map(c -> c.openInputs().contains(
+                new Compilation.OpenInput(this.location.prefix() + prefix + component, pin))).orElse(false);
     }
 
     // ---- mouse and keyboard ----
@@ -411,6 +638,10 @@ public final class BoardViewModel {
     /// @param y    the row of its upper left corner
     /// @return the id of the new component, which is selected, or empty if the place is occupied
     public Optional<String> place(final String type, final int x, final int y) {
+        if (this.editor.wouldContainItself(type)) {
+            setHint("status.containsItself");
+            return Optional.empty();
+        }
         final var placed = new ArrayList<String>();
         final var outcome = change(() -> {
             final var id = this.editor.place(type, x, y);
@@ -595,9 +826,12 @@ public final class BoardViewModel {
         if (type.isEmpty() || type.get() != PrimitiveType.SWITCH && type.get() != PrimitiveType.BUTTON) {
             return false;
         }
-        final var path = component.get().id();
+        if (!this.location.hasValues()) {
+            return false;
+        }
+        final var path = this.location.prefix() + component.get().id();
         if (type.get() == PrimitiveType.SWITCH) {
-            final var value = value(new Endpoint.PinEnd(path, "Y"));
+            final var value = value(new Endpoint.PinEnd(component.get().id(), "Y"));
             setSource(path, value == Logic.ONE ? Logic.ZERO : Logic.ONE);
         } else {
             setSource(path, Logic.ONE);
@@ -764,7 +998,12 @@ public final class BoardViewModel {
 
     /// Shows a project from the history.
     private void restore(final Project project) {
-        this.editor = new Editor(project, this.editor.circuit().id(), this.library);
+        final var editorOn = resolve(project, this.location);
+        if (editorOn.isEmpty()) {
+            this.location = Location.main(project.main());
+        }
+        this.editor = editorOn.orElseGet(() -> new Editor(project, project.main(), this.library));
+        this.glassBoxes.clear();
         this.mode = Mode.NONE;
         selectOnly(Set.of(), Set.of());
         setHint("status.ready");

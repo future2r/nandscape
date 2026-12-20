@@ -1,9 +1,11 @@
 package name.ulbricht.nandscape.edit;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -38,6 +40,14 @@ public final class Editor {
             Map.entry(PrimitiveType.NOTE, "t"));
     private static final String INSTANCE_PREFIX = "x";
     private static final String JUNCTION_PREFIX = "j";
+    private static final String PIN_NAME = "name";
+    /// Where the moved parts of a new sub-circuit begin, leaving room for the input pins on the left.
+    private static final int EXTRACT_LEFT = 10;
+    private static final int EXTRACT_TOP = 2;
+    /// The rows between two pins of a new sub-circuit.
+    private static final int EXTRACT_PITCH = 4;
+    /// The columns between the moved parts and the output pins of a new sub-circuit.
+    private static final int EXTRACT_GAP = 4;
 
     /// The result of a change.
     public enum Outcome {
@@ -505,6 +515,212 @@ public final class Editor {
         }
         replace(new Circuit(circuit.id(), circuit.name(), components, junctions, wires));
         return Optional.of(Set.copyOf(ids.values()));
+    }
+
+    // ---- hierarchy ----
+
+    /// Adds an empty circuit to the project; the editor keeps editing its circuit.
+    ///
+    /// @param name the name of the new circuit
+    /// @return the id of the new circuit, made from its name
+    public String addCircuit(final String name) {
+        final var id = newCircuitId(name);
+        final var circuits = new ArrayList<>(this.project.circuits());
+        circuits.add(new Circuit(id, name.strip(), List.of(), List.of(), List.of()));
+        this.project = new Project(this.project.main(), circuits);
+        return id;
+    }
+
+    /// Tells whether an instance of a type in the edited circuit would make the circuit contain itself.
+    ///
+    /// @param type the type of the instance
+    /// @return `true` if the type is the edited circuit or contains it, directly or deeper down
+    public boolean wouldContainItself(final String type) {
+        return contains(type, new HashSet<>());
+    }
+
+    private boolean contains(final String type, final Set<String> visited) {
+        if (type.equals(this.circuitId)) {
+            return true;
+        }
+        if (!visited.add(type)) {
+            return false;
+        }
+        final var definition = definition(Component.of("", type, 0, 0));
+        return definition.isPresent() && definition.get().components().stream()
+                .filter(c -> c.primitive().isEmpty()).anyMatch(c -> contains(c.type(), visited));
+    }
+
+    /// Moves components and junctions into a new circuit and puts an instance of it where they were. Every net that
+    /// crosses the border of the selection becomes a pin: an output pin if its driver is inside, otherwise an input
+    /// pin. The wires across the border then end at the pins of the instance.
+    ///
+    /// @param ids  the ids of the components and junctions to move; input and output pins of the edited circuit
+    ///             stay where they are
+    /// @param name the name of the new circuit
+    /// @return the id of the new instance, or empty if nothing can be moved or the instance would overlap another
+    ///         component
+    public Optional<String> extract(final Set<String> ids, final String name) {
+        final var circuit = circuit();
+        final var moved = circuit.components().stream()
+                .filter(c -> ids.contains(c.id()) && c.primitive().filter(PrimitiveType::isPin).isEmpty()).toList();
+        if (moved.isEmpty()) {
+            return Optional.empty();
+        }
+        final var inside = new HashSet<String>();
+        moved.forEach(c -> inside.add(c.id()));
+        circuit.junctions().stream().filter(j -> ids.contains(j.id())).forEach(j -> inside.add(j.id()));
+
+        // the nets of the circuit, to find out which side drives a net that crosses the border
+        final var nets = new HashMap<String, String>();
+        for (final var wire : circuit.wires()) {
+            union(nets, wire.from().text(), wire.to().text());
+        }
+        final var drivenInside = new HashMap<String, Boolean>();
+        for (final var wire : circuit.wires()) {
+            for (final var end : List.of(wire.from(), wire.to())) {
+                if (isOutput(end)) {
+                    drivenInside.put(root(nets, end.text()), inside.contains(owner(end)));
+                }
+            }
+        }
+        final var crossing = circuit.wires().stream()
+                .filter(w -> inside.contains(owner(w.from())) != inside.contains(owner(w.to()))).toList();
+
+        // the pins, in the order of the outer ends from top to bottom
+        final var pinOfNet = new HashMap<String, String>();
+        final var inputs = new ArrayList<String>();
+        final var outputs = new ArrayList<String>();
+        crossing.stream().sorted(Comparator.comparingInt(w -> outerRow(w, inside))).forEach(wire -> {
+            final var net = root(nets, wire.from().text());
+            if (!pinOfNet.containsKey(net)) {
+                final var output = drivenInside.getOrDefault(net, false);
+                final var list = output ? outputs : inputs;
+                list.add(net);
+                pinOfNet.put(net, (output ? "O" : "I") + list.size());
+            }
+        });
+
+        // the new circuit: the moved parts, shifted so that the input pins fit on the left
+        var minX = Integer.MAX_VALUE;
+        var minY = Integer.MAX_VALUE;
+        var maxX = Integer.MIN_VALUE;
+        for (final var component : moved) {
+            minX = Math.min(minX, component.x());
+            minY = Math.min(minY, component.y());
+            maxX = Math.max(maxX, component.x() + footprint(component).width());
+        }
+        final var dx = EXTRACT_LEFT - minX;
+        final var dy = EXTRACT_TOP - minY;
+        final var innerComponents = new ArrayList<Component>();
+        moved.forEach(c -> innerComponents.add(new Component(c.id(), c.type(), c.x() + dx, c.y() + dy,
+                c.properties())));
+        final var innerJunctions = circuit.junctions().stream().filter(j -> inside.contains(j.id()))
+                .map(j -> new Junction(j.id(), j.x() + dx, j.y() + dy)).toList();
+        final var innerWires = new ArrayList<Wire>();
+        circuit.wires().stream().filter(w -> inside.contains(owner(w.from())) && inside.contains(owner(w.to())))
+                .forEach(w -> innerWires.add(new Wire(w.from(), w.to(),
+                        w.points().stream().map(p -> new Point(p.x() + dx, p.y() + dy)).toList())));
+        final var taken = new HashSet<>(inside);
+        final var pinComponent = new HashMap<String, String>();
+        for (var index = 0; index < inputs.size(); index++) {
+            final var id = freeId(PREFIXES.get(PrimitiveType.INPUT_PIN), taken);
+            pinComponent.put(inputs.get(index), id);
+            innerComponents.add(Component.of(id, PrimitiveType.INPUT_PIN.id(), 1, EXTRACT_TOP + EXTRACT_PITCH * index)
+                    .with(PIN_NAME, pinOfNet.get(inputs.get(index))));
+        }
+        for (var index = 0; index < outputs.size(); index++) {
+            final var id = freeId(PREFIXES.get(PrimitiveType.OUTPUT_PIN), taken);
+            pinComponent.put(outputs.get(index), id);
+            innerComponents.add(Component.of(id, PrimitiveType.OUTPUT_PIN.id(), maxX + dx + EXTRACT_GAP,
+                    EXTRACT_TOP + EXTRACT_PITCH * index).with(PIN_NAME, pinOfNet.get(outputs.get(index))));
+        }
+        for (final var wire : crossing) {
+            final var net = root(nets, wire.from().text());
+            final var innerEnd = inside.contains(owner(wire.from())) ? wire.from() : wire.to();
+            final var output = outputs.contains(net);
+            final var pin = new Endpoint.PinEnd(pinComponent.get(net), output ? "A" : "Y");
+            final var added = output ? new Wire(innerEnd, pin, List.of()) : new Wire(pin, innerEnd, List.of());
+            if (!innerWires.contains(added)) {
+                innerWires.add(added);
+            }
+        }
+        final var newId = newCircuitId(name);
+        final var newCircuit = new Circuit(newId, name.strip(), innerComponents, innerJunctions, innerWires);
+
+        // the edited circuit: the instance instead of the moved parts
+        final var instance = Component.of(newId(INSTANCE_PREFIX), newId, minX, minY);
+        final var outer = new Circuit(circuit.id(), circuit.name(),
+                circuit.components().stream().filter(c -> !inside.contains(c.id())).toList(),
+                circuit.junctions().stream().filter(j -> !inside.contains(j.id())).toList(), List.of());
+        final var before = this.project;
+        final var circuits = new ArrayList<>(this.project.circuits());
+        circuits.add(newCircuit);
+        this.project = new Project(this.project.main(), circuits);
+        replace(outer);
+        if (overlapsAny(instance, Set.of())) {
+            this.project = before;
+            return Optional.empty();
+        }
+        final var components = new ArrayList<>(outer.components());
+        components.add(instance);
+        final var wires = new ArrayList<Wire>();
+        circuit.wires().stream().filter(w -> !inside.contains(owner(w.from())) && !inside.contains(owner(w.to())))
+                .forEach(wires::add);
+        for (final var wire : crossing) {
+            final var pin = new Endpoint.PinEnd(instance.id(), pinOfNet.get(root(nets, wire.from().text())));
+            final var added = inside.contains(owner(wire.from())) ? new Wire(pin, wire.to(), List.of())
+                    : new Wire(wire.from(), pin, List.of());
+            if (!wires.contains(added)) {
+                wires.add(added);
+            }
+        }
+        replace(new Circuit(circuit.id(), circuit.name(), components, outer.junctions(), wires));
+        return Optional.of(instance.id());
+    }
+
+    private boolean isOutput(final Endpoint endpoint) {
+        if (!(endpoint instanceof final Endpoint.PinEnd pin)) {
+            return false;
+        }
+        final var component = circuit().component(pin.component());
+        return component.isPresent()
+                && footprint(component.get()).pad(pin.pin()).map(Footprint.Pad::output).orElse(false);
+    }
+
+    private int outerRow(final Wire wire, final Set<String> inside) {
+        final var outerEnd = inside.contains(owner(wire.from())) ? wire.to() : wire.from();
+        return position(outerEnd).map(Point::y).orElse(0);
+    }
+
+    private static void union(final Map<String, String> nets, final String a, final String b) {
+        final var rootA = root(nets, a);
+        final var rootB = root(nets, b);
+        if (!rootA.equals(rootB)) {
+            nets.put(rootA, rootB);
+        }
+    }
+
+    private static String root(final Map<String, String> nets, final String key) {
+        var current = key;
+        while (nets.containsKey(current) && !nets.get(current).equals(current)) {
+            current = nets.get(current);
+        }
+        return current;
+    }
+
+    private String newCircuitId(final String name) {
+        var base = name.strip().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-").replaceAll("^-+|-+$", "");
+        if (base.isEmpty() || PrimitiveType.of(base).isPresent() || Character.isDigit(base.charAt(0))) {
+            base = "circuit-" + base;
+        }
+        var id = base.replaceAll("-+$", "");
+        var number = 2;
+        while (this.project.circuit(id).isPresent() || id.equals(Fragment.CIRCUIT_ID)) {
+            id = base + "-" + number;
+            number++;
+        }
+        return id;
     }
 
     private static boolean keeps(final Endpoint endpoint, final Component component, final Footprint footprint) {

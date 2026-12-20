@@ -1,5 +1,6 @@
 package name.ulbricht.nandscape.view;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -21,7 +22,11 @@ import javafx.scene.input.ScrollEvent;
 import javafx.scene.input.TransferMode;
 import javafx.scene.layout.Region;
 import javafx.scene.paint.Color;
+import javafx.scene.paint.CycleMethod;
+import javafx.scene.paint.LinearGradient;
 import javafx.scene.paint.Paint;
+import javafx.scene.paint.RadialGradient;
+import javafx.scene.paint.Stop;
 import javafx.scene.shape.ArcType;
 import javafx.scene.shape.StrokeLineCap;
 import javafx.scene.shape.StrokeLineJoin;
@@ -29,12 +34,15 @@ import javafx.scene.text.Font;
 import javafx.scene.text.FontWeight;
 import javafx.scene.text.TextAlignment;
 
+import name.ulbricht.nandscape.Messages;
 import name.ulbricht.nandscape.edit.Editor;
 import name.ulbricht.nandscape.edit.Footprint;
+import name.ulbricht.nandscape.model.Circuit;
 import name.ulbricht.nandscape.model.Component;
 import name.ulbricht.nandscape.model.Endpoint;
 import name.ulbricht.nandscape.model.Junction;
 import name.ulbricht.nandscape.model.Point;
+import name.ulbricht.nandscape.model.Project;
 import name.ulbricht.nandscape.model.PrimitiveType;
 import name.ulbricht.nandscape.model.Wire;
 import name.ulbricht.nandscape.sim.Logic;
@@ -50,10 +58,15 @@ public final class BoardView extends Region {
     private static final double GRID = 10;
     private static final double MIN_ZOOM = 0.5;
     private static final double MAX_ZOOM = 6;
+    /// The free space around the inside of an open glass box, in grid units.
+    private static final int GLASS_BOX_MARGIN = 3;
     private static final double DEFAULT_ZOOM = 2;
     private static final double ZOOM_STEP = 1.1;
     /// The margin around the circuit when it is fitted into the window, in grid units.
     private static final double FIT_MARGIN = 3;
+    private static final double GLYPH_MARGIN = 0.5;
+    private static final String GLYPH = "#glyph";
+    private static final double MIN_GLYPH_FONT = 8;
     /// How often an oscillating net blinks, in nanoseconds per half period.
     private static final long BLINK = 250_000_000L;
     /// The square wave on the clock, as points relative to its corner.
@@ -79,6 +92,8 @@ public final class BoardView extends Region {
             "markingColor", "-marking-color", v -> v.markingColor, Color.GRAY);
     private final StyleableProperty<Paint> leadColor =
             STYLES.createStyleablePaintProperty(this, "leadColor", "-lead-color", v -> v.leadColor, Color.SILVER);
+    private final StyleableProperty<Paint> glassBoxBoardColor = STYLES.createStyleablePaintProperty(this,
+            "glassBoxBoardColor", "-glass-box-board-color", v -> v.glassBoxBoardColor, Color.DARKGREEN);
     private final StyleableProperty<Paint> goldColor =
             STYLES.createStyleablePaintProperty(this, "goldColor", "-gold-color", v -> v.goldColor, Color.GOLD);
     private final StyleableProperty<Paint> selectionColor = STYLES.createStyleablePaintProperty(this,
@@ -92,10 +107,14 @@ public final class BoardView extends Region {
 
     private final BoardViewModel viewModel;
     private final Canvas canvas = new Canvas();
+    /// Whether this is a picture of a single component in the palette rather than the board.
+    private final boolean glyph;
     private double zoom = DEFAULT_ZOOM;
     private double offsetX = GRID * DEFAULT_ZOOM;
     private double offsetY = GRID * DEFAULT_ZOOM;
     private boolean spaceDown;
+    /// The path of the instance whose inside is being drawn, followed by `/`; empty for the displayed circuit.
+    private String prefix = "";
     private boolean panning;
     private double panX;
     private double panY;
@@ -105,15 +124,12 @@ public final class BoardView extends Region {
     ///
     /// @param viewModel the state of the board
     public BoardView(final BoardViewModel viewModel) {
-        this.viewModel = viewModel;
-        getStyleClass().add("board-view");
+        this(viewModel, false);
         setFocusTraversable(true);
-        getChildren().add(this.canvas);
-        viewModel.revisionProperty().subscribe(this::redraw);
         addEventHandler(MouseEvent.MOUSE_PRESSED, this::mousePressed);
         addEventHandler(MouseEvent.MOUSE_DRAGGED, this::mouseDragged);
         addEventHandler(MouseEvent.MOUSE_RELEASED, this::mouseReleased);
-        addEventHandler(MouseEvent.MOUSE_MOVED, e -> viewModel.moved(gridX(e.getX()), gridY(e.getY())));
+        addEventHandler(MouseEvent.MOUSE_MOVED, e -> viewModel.moved(modelX(e.getX()), modelY(e.getY())));
         addEventHandler(ScrollEvent.SCROLL, this::scrolled);
         addEventHandler(KeyEvent.KEY_PRESSED, this::keyPressed);
         addEventHandler(KeyEvent.KEY_RELEASED, e -> {
@@ -129,7 +145,7 @@ public final class BoardView extends Region {
         });
         addEventHandler(DragEvent.DRAG_DROPPED, e -> {
             final var type = paletteType(e);
-            type.ifPresent(t -> viewModel.drop(t, gridX(e.getX()), gridY(e.getY())));
+            type.ifPresent(t -> viewModel.drop(t, modelX(e.getX()), modelY(e.getY())));
             e.setDropCompleted(type.isPresent());
             e.consume();
         });
@@ -140,6 +156,31 @@ public final class BoardView extends Region {
                 viewModel.frame();
             }
         }.start();
+    }
+
+    private BoardView(final BoardViewModel viewModel, final boolean glyph) {
+        this.viewModel = viewModel;
+        this.glyph = glyph;
+        getStyleClass().add("board-view");
+        getChildren().add(this.canvas);
+        viewModel.revisionProperty().subscribe(this::redraw);
+    }
+
+    /// Creates the picture of a component for the palette: the component alone on a piece of board, drawn as on the
+    /// board but without its designator.
+    ///
+    /// @param circuits the circuits of the project, which an instance of a sub-circuit needs
+    /// @param type the type of the component
+    /// @return a picture that takes no input
+    public static BoardView glyph(final List<Circuit> circuits, final String type) {
+        final var all = new ArrayList<>(circuits);
+        all.add(new Circuit(GLYPH, GLYPH, List.of(Component.of("u1", type, 0, 0)), List.of(), List.of()));
+        final var viewModel = new BoardViewModel(() -> 0L);
+        viewModel.setProject(new Project(GLYPH, all));
+        final var view = new BoardView(viewModel, true);
+        view.getStyleClass().add("palette-glyph");
+        view.setMouseTransparent(true);
+        return view;
     }
 
     /// Returns the CSS properties of the board.
@@ -179,7 +220,7 @@ public final class BoardView extends Region {
         for (final var component : circuit.components()) {
             final var footprint = editor.footprint(component);
             left = Math.min(left, component.x());
-            top = Math.min(top, component.y() - 1);
+            top = Math.min(top, component.y() - (this.glyph ? 0 : 1));
             right = Math.max(right, component.x() + footprint.width());
             bottom = Math.max(bottom, component.y() + footprint.height());
         }
@@ -191,14 +232,26 @@ public final class BoardView extends Region {
                 bottom = Math.max(bottom, point.y());
             }
         }
-        left -= FIT_MARGIN;
-        top -= FIT_MARGIN;
-        right += FIT_MARGIN;
-        bottom += FIT_MARGIN;
+        for (final var id : this.viewModel.openGlassBoxes()) {
+            final var box = glassBox(editor, id);
+            if (box.isPresent()) {
+                final var chip = box.get().chip();
+                top = Math.min(top, chip.y() - 3);
+                right = Math.max(right, chip.x() + box.get().width());
+                bottom = Math.max(bottom, chip.y() + box.get().height() + 1);
+                right += box.get().stretch().dx();
+                bottom += box.get().stretch().dy();
+            }
+        }
+        final var margin = this.glyph ? GLYPH_MARGIN : FIT_MARGIN;
+        left -= margin;
+        top -= margin;
+        right += margin;
+        bottom += margin;
         final var width = Math.max(1, getWidth());
         final var height = Math.max(1, getHeight());
-        this.zoom = Math.clamp(Math.min(width / ((right - left) * GRID), height / ((bottom - top) * GRID)),
-                MIN_ZOOM, MAX_ZOOM);
+        final var fitting = Math.min(width / ((right - left) * GRID), height / ((bottom - top) * GRID));
+        this.zoom = this.glyph ? fitting : Math.clamp(fitting, MIN_ZOOM, MAX_ZOOM);
         final var scale = GRID * this.zoom;
         this.offsetX = (width - (right + left) * scale) / 2;
         this.offsetY = (height - (bottom + top) * scale) / 2;
@@ -209,7 +262,11 @@ public final class BoardView extends Region {
     protected void layoutChildren() {
         this.canvas.setWidth(getWidth());
         this.canvas.setHeight(getHeight());
-        redraw();
+        if (this.glyph) {
+            fit();
+        } else {
+            redraw();
+        }
     }
 
     // ---- input ----
@@ -221,8 +278,62 @@ public final class BoardView extends Region {
             this.panX = e.getX();
             this.panY = e.getY();
         } else if (e.getButton() == MouseButton.PRIMARY) {
-            this.viewModel.pressed(gridX(e.getX()), gridY(e.getY()), e.isShiftDown());
+            if (glassBoxPressed(gridX(e.getX()), gridY(e.getY()), e.getClickCount())) {
+                return;
+            }
+            if (e.getClickCount() == 2) {
+                this.viewModel.doubleClicked(modelX(e.getX()), modelY(e.getY()), e.isShortcutDown());
+            } else {
+                this.viewModel.pressed(modelX(e.getX()), modelY(e.getY()), e.isShiftDown());
+            }
         }
+    }
+
+    /// Handles a press on an open glass box: its inside is read-only; a double-click on an instance inside opens it in
+    /// a tab, a double-click anywhere else on the frame closes the glass box.
+    ///
+    /// @return `true` if the press was on a glass box
+    private boolean glassBoxPressed(final double x, final double y, final int clicks) {
+        final var editor = this.viewModel.displayed();
+        final var boxes = openGlassBoxes(editor);
+        final var stretches = boxes.stream().map(GlassBox::stretch).toList();
+        for (final var box : boxes) {
+            final var at = map(new Point(box.chip().x(), box.chip().y()), stretches);
+            if (x < at.x() || x > at.x() + box.width() || y < at.y() - 2.4 || y > at.y() + box.height() + 0.6) {
+                continue;
+            }
+            if (clicks == 2) {
+                final var inner = box.inside().componentAt(x - (at.x() + GLASS_BOX_MARGIN - box.minX()),
+                        y - (at.y() + GLASS_BOX_MARGIN - box.minY()));
+                if (inner.flatMap(box.inside()::definition).isPresent()) {
+                    this.viewModel.openInside(box.chip().id(), inner.get().id());
+                } else {
+                    this.viewModel.toggleGlassBox(box.chip().id());
+                }
+            }
+            return true;
+        }
+        return false;
+    }
+
+    /// Converts a mouse column to the circuit, undoing the room made for open glass boxes.
+    private double modelX(final double x) {
+        final var stretches = openGlassBoxes(this.viewModel.displayed()).stream().map(GlassBox::stretch).toList();
+        var result = gridX(x);
+        for (final var stretch : stretches.reversed()) {
+            result = stretch.inverseX(result);
+        }
+        return result;
+    }
+
+    /// Converts a mouse row to the circuit, undoing the room made for open glass boxes.
+    private double modelY(final double y) {
+        final var stretches = openGlassBoxes(this.viewModel.displayed()).stream().map(GlassBox::stretch).toList();
+        var result = gridY(y);
+        for (final var stretch : stretches.reversed()) {
+            result = stretch.inverseY(result);
+        }
+        return result;
     }
 
     private void mouseDragged(final MouseEvent e) {
@@ -233,7 +344,7 @@ public final class BoardView extends Region {
             this.panY = e.getY();
             redraw();
         } else if (e.isPrimaryButtonDown()) {
-            this.viewModel.dragged(gridX(e.getX()), gridY(e.getY()));
+            this.viewModel.dragged(modelX(e.getX()), modelY(e.getY()));
         }
     }
 
@@ -241,7 +352,7 @@ public final class BoardView extends Region {
         if (this.panning) {
             this.panning = false;
         } else if (e.getButton() == MouseButton.PRIMARY) {
-            this.viewModel.released(gridX(e.getX()), gridY(e.getY()));
+            this.viewModel.released(modelX(e.getX()), modelY(e.getY()));
         }
     }
 
@@ -306,29 +417,286 @@ public final class BoardView extends Region {
         final var g = this.canvas.getGraphicsContext2D();
         final var width = this.canvas.getWidth();
         final var height = this.canvas.getHeight();
-        g.setFill(this.boardColor.getValue());
-        g.fillRect(0, 0, width, height);
-        drawGrid(g, width, height);
+        if (this.glyph) {
+            g.clearRect(0, 0, width, height);
+            g.setFill(this.boardColor.getValue());
+            g.fillRoundRect(0, 0, width, height, 6, 6);
+        } else {
+            g.setFill(this.boardColor.getValue());
+            g.fillRect(0, 0, width, height);
+            drawGrid(g, width, height);
+            g.setFill(new RadialGradient(0, 0, width / 2, height * 0.45, Math.max(width, height) * 0.75, false,
+                    CycleMethod.NO_CYCLE, new Stop(0.6, Color.TRANSPARENT),
+                    new Stop(1, Color.BLACK.deriveColor(0, 1, 1, 0.28))));
+            g.fillRect(0, 0, width, height);
+        }
 
         final var editor = this.viewModel.displayed();
         final var circuit = editor.circuit();
+        final var boxes = openGlassBoxes(editor);
+        final var stretches = boxes.stream().map(GlassBox::stretch).toList();
         for (final var wire : circuit.wires()) {
-            drawWire(g, wire, editor.route(wire));
+            drawWire(g, wire, editor.route(wire).stream().map(p -> map(p, stretches)).toList());
         }
         for (final var junction : circuit.junctions()) {
-            drawVia(g, junction);
+            final var at = map(new Point(junction.x(), junction.y()), stretches);
+            drawVia(g, new Junction(junction.id(), at.x(), at.y()));
         }
         for (final var component : circuit.components()) {
-            drawComponent(g, editor, component);
+            if (boxes.stream().noneMatch(box -> box.chip().id().equals(component.id()))) {
+                final var at = map(new Point(component.x(), component.y()), stretches);
+                drawComponent(g, editor, new Component(component.id(), component.type(), at.x(), at.y(),
+                        component.properties()));
+            }
+        }
+        for (final var box : boxes) {
+            drawGlassBox(g, box, map(new Point(box.chip().x(), box.chip().y()), stretches));
         }
         final var hovered = this.viewModel.hoveredEndpoint();
-        hovered.flatMap(editor::position).ifPresent(point -> {
+        hovered.flatMap(editor::position).map(p -> map(p, stretches)).ifPresent(point -> {
             g.setStroke(this.selectionColor.getValue());
             g.setLineWidth(2);
             final var r = 0.4 * scale();
             g.strokeOval(px(point.x()) - r, py(point.y()) - r, 2 * r, 2 * r);
         });
-        drawPreview(g);
+        drawPreview(g, stretches);
+    }
+
+    // ---- glass box ----
+
+    /// An open glass box: the instance, the editor on its inside, the bounds of the inside and the size of the
+    /// frame, all in grid units.
+    private record GlassBox(Component chip, Footprint footprint, Editor inside, int minX, int minY, int width,
+            int height) {
+
+        /// The stretch that makes room for the frame when the neighbors move aside.
+        Stretch stretch() {
+            return new Stretch(this.chip.x() + this.footprint.width(), this.chip.y() + this.footprint.height(),
+                    this.width - this.footprint.width(), this.height - this.footprint.height());
+        }
+    }
+
+    /// Moves everything right of `right` by `dx` and everything below `bottom` by `dy`. Every point moves on its
+    /// own, so orthogonal traces stay orthogonal.
+    private record Stretch(int right, int bottom, int dx, int dy) {
+
+        Point apply(final Point point) {
+            return new Point((int) x(point.x()), (int) y(point.y()));
+        }
+
+        double x(final double x) {
+            return x >= this.right ? x + this.dx : x;
+        }
+
+        double y(final double y) {
+            return y >= this.bottom ? y + this.dy : y;
+        }
+
+        /// Undoes the stretch; a point in the gap lands on its edge.
+        double inverseX(final double x) {
+            return x >= this.right + this.dx ? x - this.dx : Math.min(x, this.right);
+        }
+
+        double inverseY(final double y) {
+            return y >= this.bottom + this.dy ? y - this.dy : Math.min(y, this.bottom);
+        }
+    }
+
+    private static Point map(final Point point, final List<Stretch> stretches) {
+        var result = point;
+        for (final var stretch : stretches) {
+            result = stretch.apply(result);
+        }
+        return result;
+    }
+
+    private static double mapX(final double x, final List<Stretch> stretches) {
+        var result = x;
+        for (final var stretch : stretches) {
+            result = stretch.x(result);
+        }
+        return result;
+    }
+
+    private static double mapY(final double y, final List<Stretch> stretches) {
+        var result = y;
+        for (final var stretch : stretches) {
+            result = stretch.y(result);
+        }
+        return result;
+    }
+
+    private List<GlassBox> openGlassBoxes(final Editor editor) {
+        final var boxes = new ArrayList<GlassBox>();
+        for (final var id : this.viewModel.openGlassBoxes()) {
+            glassBox(editor, id).ifPresent(boxes::add);
+        }
+        return boxes;
+    }
+
+    private Optional<GlassBox> glassBox(final Editor editor, final String id) {
+        final var chip = editor.circuit().component(id);
+        final var inside = this.viewModel.inside(id);
+        if (chip.isEmpty() || inside.isEmpty()) {
+            return Optional.empty();
+        }
+        var minX = Integer.MAX_VALUE;
+        var minY = Integer.MAX_VALUE;
+        var maxX = Integer.MIN_VALUE;
+        var maxY = Integer.MIN_VALUE;
+        final var circuit = inside.get().circuit();
+        for (final var component : circuit.components()) {
+            if (isPin(component)) {
+                final var pad = inside.get().footprint(component).pads().getFirst();
+                minX = Math.min(minX, component.x() + pad.x());
+                minY = Math.min(minY, component.y() + pad.y());
+                maxX = Math.max(maxX, component.x() + pad.x());
+                maxY = Math.max(maxY, component.y() + pad.y());
+                continue;
+            }
+            final var footprint = inside.get().footprint(component);
+            minX = Math.min(minX, component.x());
+            minY = Math.min(minY, component.y() - 1);
+            maxX = Math.max(maxX, component.x() + footprint.width());
+            maxY = Math.max(maxY, component.y() + footprint.height());
+        }
+        for (final var junction : circuit.junctions()) {
+            minX = Math.min(minX, junction.x());
+            minY = Math.min(minY, junction.y());
+            maxX = Math.max(maxX, junction.x());
+            maxY = Math.max(maxY, junction.y());
+        }
+        if (minX > maxX) {
+            minX = 0;
+            minY = 0;
+            maxX = 0;
+            maxY = 0;
+        }
+        final var footprint = editor.footprint(chip.get());
+        return Optional.of(new GlassBox(chip.get(), footprint, inside.get(), minX, minY,
+                Math.max(footprint.width(), maxX - minX + 2 * GLASS_BOX_MARGIN),
+                Math.max(footprint.height(), maxY - minY + 2 * GLASS_BOX_MARGIN)));
+    }
+
+    private static boolean isPin(final Component component) {
+        return component.primitive().filter(t -> t == PrimitiveType.INPUT_PIN || t == PrimitiveType.OUTPUT_PIN)
+                .isPresent();
+    }
+
+    /// Draws an open glass box like an EPROM with a quartz window: package, gold window rim, the inside on a darker
+    /// board, the pins as gold bond pads on the frame where the outer traces end.
+    private void drawGlassBox(final GraphicsContext g, final GlassBox box, final Point at) {
+        final var scale = scale();
+        final var x = at.x();
+        final var y = at.y();
+        final var w = box.width();
+        final var h = box.height();
+        g.setFill(Color.BLACK.deriveColor(0, 1, 1, 0.35));
+        g.fillRoundRect(px(x + 0.8), py(y - 0.4), (w - 1.2) * scale, (h + 1.2) * scale, 0.8 * scale, 0.8 * scale);
+        g.setFill(this.chipColor.getValue());
+        g.fillRoundRect(px(x + 0.6), py(y - 0.6), (w - 1.2) * scale, (h + 1.2) * scale, 0.8 * scale, 0.8 * scale);
+        final var left = x + 1.2;
+        final var top = y;
+        final var width = w - 2.4;
+        g.setFill(this.glassBoxBoardColor.getValue());
+        g.fillRoundRect(px(left), py(top), width * scale, h * scale, 0.5 * scale, 0.5 * scale);
+
+        // label tab above the frame
+        final var label = "▾ " + Messages.format("board.glassBox", box.chip().id().toUpperCase(Locale.ROOT),
+                box.inside().circuit().name());
+        final var tabWidth = label.length() * 0.48 + 1;
+        g.setFill(this.chipColor.getValue());
+        g.fillRoundRect(px(x + 0.6), py(y - 2.4), tabWidth * scale, 1.6 * scale, 0.4 * scale, 0.4 * scale);
+        text(g, label, x + 1.1, y - 1.6, 0.75, this.goldColor, TextAlignment.LEFT, true);
+
+        // the inside, clipped to the window
+        final var ox = x + GLASS_BOX_MARGIN - box.minX();
+        final var oy = y + GLASS_BOX_MARGIN - box.minY();
+        g.save();
+        g.beginPath();
+        g.rect(px(left), py(top), width * scale, h * scale);
+        g.clip();
+        final var size = Math.max(1, scale / 12);
+        g.setFill(this.boardColor.getValue());
+        for (var gx = Math.ceil(left); gx <= left + width; gx++) {
+            for (var gy = top; gy <= top + h; gy++) {
+                g.fillRect(px(gx) - size / 2, py(gy) - size / 2, size, size);
+            }
+        }
+        this.prefix = box.chip().id() + "/";
+        final var inside = box.inside();
+        for (final var pin : inside.circuit().components()) {
+            if (isPin(pin)) {
+                drawBondTrace(g, box, pin, x, y, ox, oy);
+            }
+        }
+        final var savedX = this.offsetX;
+        final var savedY = this.offsetY;
+        this.offsetX += ox * scale;
+        this.offsetY += oy * scale;
+        try {
+            for (final var wire : inside.circuit().wires()) {
+                drawWire(g, wire, inside.route(wire));
+            }
+            for (final var junction : inside.circuit().junctions()) {
+                drawVia(g, junction);
+            }
+            for (final var component : inside.circuit().components()) {
+                if (!isPin(component)) {
+                    drawComponent(g, inside, component);
+                }
+            }
+        } finally {
+            this.offsetX = savedX;
+            this.offsetY = savedY;
+            this.prefix = "";
+            g.restore();
+        }
+        g.setStroke(this.goldColor.getValue());
+        g.setLineWidth(Math.max(1, 0.12 * scale));
+        g.strokeRoundRect(px(left), py(top), width * scale, h * scale, 0.5 * scale, 0.5 * scale);
+
+        // bond pads where the outer traces end
+        for (final var pad : box.footprint().pads()) {
+            final var padX = pad.output() ? x + w : x;
+            final var bondX = pad.output() ? left + width : left;
+            final var padY = y + pad.y();
+            lead(g, padX, padY, bondX, padY);
+            final var half = 0.35;
+            g.setFill(this.goldColor.getValue());
+            g.fillRect(px(bondX - half), py(padY - half), 2 * half * scale, 2 * half * scale);
+            text(g, pad.pin(), pad.output() ? bondX - 0.6 : bondX + 0.6, padY - 0.6, 0.6, this.goldColor,
+                    pad.output() ? TextAlignment.RIGHT : TextAlignment.LEFT, false);
+        }
+    }
+
+    /// Draws the trace from the bond pad of a pin to where the pin is inside.
+    private void drawBondTrace(final GraphicsContext g, final GlassBox box, final Component pin, final int x,
+            final int y, final int ox, final int oy) {
+        final var input = pin.primitive().orElseThrow() == PrimitiveType.INPUT_PIN;
+        final var end = new Endpoint.PinEnd(pin.id(), input ? "Y" : "A");
+        final var pad = box.footprint().pad(Circuit.pinName(pin));
+        final var inner = box.inside().position(end);
+        if (pad.isEmpty() || inner.isEmpty()) {
+            return;
+        }
+        final var bond = new Point(input ? x + 1 : x + box.width() - 1, y + pad.get().y());
+        final var target = new Point(inner.get().x() + ox, inner.get().y() + oy);
+        final var route = input ? Editor.route(bond, List.of(), target, true, false)
+                : Editor.route(target, List.of(), bond, false, true);
+        drawTrace(g, route, value(end), this.viewModel.isOscillating(this.prefix, end), false);
+    }
+
+    private Logic value(final Endpoint endpoint) {
+        return this.viewModel.value(this.prefix, endpoint);
+    }
+
+    private boolean openInput(final String component, final String pin) {
+        return !this.glyph && this.viewModel.isOpenInput(this.prefix, component, pin);
+    }
+
+    private boolean selected(final String id) {
+        return this.prefix.isEmpty() && this.viewModel.isSelected(id);
     }
 
     private void drawGrid(final GraphicsContext g, final double width, final double height) {
@@ -346,18 +714,22 @@ public final class BoardView extends Region {
     }
 
     private void drawWire(final GraphicsContext g, final Wire wire, final List<Point> route) {
+        drawTrace(g, route, value(wire.from()), this.viewModel.isOscillating(this.prefix, wire.from()),
+                this.prefix.isEmpty() && this.viewModel.isSelected(wire));
+    }
+
+    private void drawTrace(final GraphicsContext g, final List<Point> route, final Logic value,
+            final boolean oscillating, final boolean selected) {
         if (route.size() < 2) {
             return;
         }
         final var scale = scale();
-        if (this.viewModel.isSelected(wire)) {
+        if (selected) {
             g.setStroke(color(this.selectionColor).deriveColor(0, 1, 1, 0.5));
             g.setLineWidth(0.6 * scale);
             g.setLineDashes();
             tracePath(g, route);
         }
-        final var value = this.viewModel.value(wire.from());
-        final var oscillating = this.viewModel.isOscillating(wire.from());
         g.setLineCap(StrokeLineCap.ROUND);
         g.setLineJoin(StrokeLineJoin.ROUND);
         if (oscillating || value == Logic.UNKNOWN) {
@@ -368,8 +740,12 @@ public final class BoardView extends Region {
             tracePath(g, route);
             g.setLineDashes();
         } else if (value == Logic.ONE) {
-            g.setStroke(color(this.highColor).deriveColor(0, 1, 1, 0.3));
-            g.setLineWidth(0.55 * scale);
+            // the glow of the lit copper, then the copper bed under it, then the trace itself
+            g.setStroke(color(this.highColor).deriveColor(0, 1, 1, 0.22));
+            g.setLineWidth(0.75 * scale);
+            tracePath(g, route);
+            g.setStroke(color(this.highColor).deriveColor(0, 1, 0.5, 0.6));
+            g.setLineWidth(0.48 * scale);
             tracePath(g, route);
             g.setStroke(this.highColor.getValue());
             g.setLineWidth(0.28 * scale);
@@ -405,11 +781,11 @@ public final class BoardView extends Region {
         final var r = 0.42 * scale();
         final var x = px(junction.x());
         final var y = py(junction.y());
-        g.setFill(valueColor(this.viewModel.value(end)));
+        g.setFill(valueColor(value(end)));
         g.fillOval(x - r, y - r, 2 * r, 2 * r);
         g.setFill(color(this.boardColor).darker().darker());
         g.fillOval(x - r / 2.5, y - r / 2.5, r / 1.25, r / 1.25);
-        if (this.viewModel.isSelected(junction.id())) {
+        if (selected(junction.id())) {
             g.setStroke(this.selectionColor.getValue());
             g.setLineWidth(1.5);
             g.setLineDashes(3, 3);
@@ -442,7 +818,7 @@ public final class BoardView extends Region {
         for (final var pad : footprint.pads()) {
             drawPad(g, component, pad);
         }
-        if (this.viewModel.isSelected(component.id())) {
+        if (selected(component.id())) {
             drawSelection(g, x, y - (type.isPresent() && type.get().isGate() ? 1 : 0), footprint.width(),
                     footprint.height() + (type.isPresent() && type.get().isGate() ? 1 : 0));
         }
@@ -496,25 +872,33 @@ public final class BoardView extends Region {
     private void drawSwitch(final GraphicsContext g, final Component component) {
         final var x = component.x();
         final var y = component.y();
-        final var on = this.viewModel.value(new Endpoint.PinEnd(component.id(), "Y")) == Logic.ONE;
+        final var on = value(new Endpoint.PinEnd(component.id(), "Y")) == Logic.ONE;
         lead(g, x + 3, y + 1, x + 4, y + 1);
         drawBody(g, x, y + 0.2, 3, 1.6);
-        g.setFill(this.leadColor.getValue());
-        g.fillRoundRect(px(x + (on ? 1.6 : 0.3)), py(y + 0.5), 1.1 * scale(), scale(), 0.2 * scale(),
-                0.2 * scale());
+        g.setFill(color(this.chipColor).interpolate(Color.BLACK, 0.5));
+        g.fillRoundRect(px(x + 0.25), py(y + 0.45), 2.5 * scale(), 1.1 * scale(), 0.2 * scale(), 0.2 * scale());
+        final var knob = color(this.leadColor);
+        final var knobTop = py(y + 0.5);
+        g.setFill(new LinearGradient(0, knobTop, 0, knobTop + scale(), false, CycleMethod.NO_CYCLE,
+                new Stop(0, knob.interpolate(Color.WHITE, 0.5)), new Stop(1, knob.darker())));
+        g.fillRoundRect(px(x + (on ? 1.6 : 0.3)), knobTop, 1.1 * scale(), scale(), 0.2 * scale(), 0.2 * scale());
         designator(g, component, x, y - 0.15);
     }
 
     private void drawButton(final GraphicsContext g, final Component component) {
         final var x = component.x();
         final var y = component.y();
-        final var on = this.viewModel.value(new Endpoint.PinEnd(component.id(), "Y")) == Logic.ONE;
+        final var on = value(new Endpoint.PinEnd(component.id(), "Y")) == Logic.ONE;
         lead(g, x + 3, y + 1, x + 4, y + 1);
-        g.setFill(this.leadColor.getValue());
-        g.fillRect(px(x + 0.2), py(y), 2.6 * scale(), 2 * scale());
-        final var r = 0.75 * scale();
-        g.setFill(on ? color(this.chipColor).brighter() : this.chipColor.getValue());
+        metalCan(g, x + 0.2, y, 2.6, 2, 0.1);
+        final var r = (on ? 0.68 : 0.75) * scale();
+        final var cap = color(this.chipColor);
+        g.setFill(new RadialGradient(0, 0, px(x + 1.5) - r * 0.25, py(y + 1) - r * 0.3, r * 1.4, false,
+                CycleMethod.NO_CYCLE, new Stop(0, cap.interpolate(Color.WHITE, on ? 0.15 : 0.25)), new Stop(1, cap)));
         g.fillOval(px(x + 1.5) - r, py(y + 1) - r, 2 * r, 2 * r);
+        g.setStroke(Color.BLACK);
+        g.setLineWidth(0.8);
+        g.strokeOval(px(x + 1.5) - r, py(y + 1) - r, 2 * r, 2 * r);
         designator(g, component, x, y - 0.15);
     }
 
@@ -522,8 +906,7 @@ public final class BoardView extends Region {
         final var x = component.x();
         final var y = component.y();
         lead(g, x + 4, y + 2, x + 5, y + 2);
-        g.setFill(this.leadColor.getValue());
-        g.fillRoundRect(px(x), py(y), 4 * scale(), 4 * scale(), 0.6 * scale(), 0.6 * scale());
+        metalCan(g, x, y, 4, 4, 0.3);
         g.setStroke(this.chipColor.getValue());
         g.setLineWidth(Math.max(1, 0.1 * scale()));
         g.beginPath();
@@ -547,7 +930,7 @@ public final class BoardView extends Region {
     private void drawLed(final GraphicsContext g, final Component component) {
         final var x = component.x();
         final var y = component.y();
-        final var on = this.viewModel.value(new Endpoint.PinEnd(component.id(), "A")) == Logic.ONE;
+        final var on = value(new Endpoint.PinEnd(component.id(), "A")) == Logic.ONE;
         final var base = color(switch (component.property("color").orElse("red")) {
             case "green" -> this.greenColor;
             case "yellow" -> this.yellowColor;
@@ -566,7 +949,17 @@ public final class BoardView extends Region {
         }
         g.setFill(on ? base : base.deriveColor(0, 1, 0.35, 1));
         g.fillOval(cx - r, cy - r, 2 * r, 2 * r);
-        designator(g, component, x + 1, y - 0.3);
+        g.setStroke(Color.BLACK.deriveColor(0, 1, 1, 0.4));
+        g.setLineWidth(1);
+        g.strokeOval(cx - r, cy - r, 2 * r, 2 * r);
+        final var shine = 0.35 * r;
+        g.setFill(Color.WHITE.deriveColor(0, 1, 1, on ? 0.75 : 0.25));
+        g.fillOval(cx - 0.3 * r - shine, cy - 0.4 * r - shine, 2 * shine, 2 * shine);
+        // beside the LED, where no wire ever is: above it, the designator would look like the one of an LED above
+        if (!this.glyph) {
+            text(g, component.id().toUpperCase(Locale.ROOT), x + 3.3, y + 1, 0.75, this.silkscreenColor,
+                    TextAlignment.LEFT, true);
+        }
     }
 
     private void drawSevenSegment(final GraphicsContext g, final Component component, final Footprint footprint) {
@@ -605,7 +998,7 @@ public final class BoardView extends Region {
     }
 
     private boolean segmentOn(final Component component, final String pin) {
-        return this.viewModel.value(new Endpoint.PinEnd(component.id(), pin)) == Logic.ONE;
+        return value(new Endpoint.PinEnd(component.id(), pin)) == Logic.ONE;
     }
 
     private void drawHeader(final GraphicsContext g, final Component component, final Footprint footprint,
@@ -618,8 +1011,12 @@ public final class BoardView extends Region {
         final var size = 0.9 * scale();
         g.setFill(this.chipColor.getValue());
         g.fillRect(px(pinX) - size * 0.7, py(y + 1) - size * 0.7, size * 1.4, size * 1.4);
-        g.setFill(this.goldColor.getValue());
-        g.fillRect(px(pinX) - size / 3, py(y + 1) - size / 3, size / 1.5, size / 1.5);
+        final var gold = color(this.goldColor);
+        final var corner = px(pinX) - size / 3;
+        g.setFill(new LinearGradient(corner, py(y + 1) - size / 3, corner + size / 1.5, py(y + 1) + size / 3, false,
+                CycleMethod.NO_CYCLE, new Stop(0, gold.interpolate(Color.WHITE, 0.5)), new Stop(0.5, gold),
+                new Stop(1, gold.darker())));
+        g.fillRect(corner, py(y + 1) - size / 3, size / 1.5, size / 1.5);
         text(g, component.property("name").orElse(component.id()), input ? x + 1.9 : x + 2.1, y + 1, 0.8,
                 this.silkscreenColor, input ? TextAlignment.RIGHT : TextAlignment.LEFT, true);
     }
@@ -652,7 +1049,13 @@ public final class BoardView extends Region {
     }
 
     private void lead(final GraphicsContext g, final double x1, final double y1, final double x2, final double y2) {
-        g.setStroke(this.leadColor.getValue());
+        // a tinned lead is round: light along its middle, darker towards its edges
+        final var half = 0.15 * scale();
+        final var horizontal = y1 == y2;
+        final var base = color(this.leadColor);
+        g.setStroke(new LinearGradient(horizontal ? 0 : px(x1) - half, horizontal ? py(y1) - half : 0,
+                horizontal ? 0 : px(x1) + half, horizontal ? py(y1) + half : 0, false, CycleMethod.NO_CYCLE,
+                new Stop(0, base.brighter()), new Stop(0.45, base), new Stop(1, base.darker())));
         g.setLineCap(StrokeLineCap.BUTT);
         g.setLineWidth(0.3 * scale());
         g.strokeLine(px(x1), py(y1), px(x2), py(y2));
@@ -660,21 +1063,69 @@ public final class BoardView extends Region {
 
     private void drawBody(final GraphicsContext g, final double x, final double y, final double width,
             final double height) {
+        molded(g, x, y, width, height, 0.3, color(this.chipColor));
+    }
+
+    /// Draws a molded or pressed body: a soft shadow below it, a light top edge fading into a dark bottom, a black
+    /// outline and a faint rim.
+    private void molded(final GraphicsContext g, final double x, final double y, final double width,
+            final double height, final double radius, final Color base) {
         final var scale = scale();
-        g.setFill(this.chipColor.getValue());
-        g.fillRoundRect(px(x), py(y), width * scale, height * scale, 0.3 * scale, 0.3 * scale);
-        g.setStroke(color(this.chipColor).brighter().brighter());
-        g.setLineWidth(1);
-        g.strokeLine(px(x) + 1, py(y) + 1, px(x + width) - 1, py(y) + 1);
+        final var left = px(x);
+        final var top = py(y);
+        final var w = width * scale;
+        final var h = height * scale;
+        final var arc = 2 * radius * scale;
+        g.setFill(Color.BLACK.deriveColor(0, 1, 1, 0.35));
+        g.fillRoundRect(left + 0.12 * scale, top + 0.2 * scale, w, h, arc, arc);
+        g.setFill(new LinearGradient(0, top, 0, top + h, false, CycleMethod.NO_CYCLE,
+                new Stop(0, base.interpolate(Color.WHITE, 0.14)), new Stop(Math.min(0.3, 0.5 / height), base),
+                new Stop(1, base.interpolate(Color.BLACK, 0.3))));
+        g.fillRoundRect(left, top, w, h, arc, arc);
+        g.setStroke(Color.BLACK);
+        g.setLineWidth(0.8);
+        g.strokeRoundRect(left, top, w, h, arc, arc);
+        g.setStroke(Color.WHITE.deriveColor(0, 1, 1, 0.06));
+        g.strokeRoundRect(left + 0.1 * scale, top + 0.1 * scale, w - 0.2 * scale, h - 0.2 * scale, arc * 0.7,
+                arc * 0.7);
+    }
+
+    /// Draws a metal can: shiny at the top left, darker at the bottom right, with a highlight along its rim.
+    private void metalCan(final GraphicsContext g, final double x, final double y, final double width,
+            final double height, final double radius) {
+        final var scale = scale();
+        final var left = px(x);
+        final var top = py(y);
+        final var w = width * scale;
+        final var h = height * scale;
+        final var arc = 2 * radius * scale;
+        final var metal = color(this.leadColor);
+        g.setFill(Color.BLACK.deriveColor(0, 1, 1, 0.35));
+        g.fillRoundRect(left + 0.12 * scale, top + 0.2 * scale, w, h, arc, arc);
+        g.setFill(new LinearGradient(left, top, left + w, top + h, false, CycleMethod.NO_CYCLE,
+                new Stop(0, metal.interpolate(Color.WHITE, 0.6)), new Stop(0.5, metal),
+                new Stop(1, metal.darker())));
+        g.fillRoundRect(left, top, w, h, arc, arc);
+        g.setStroke(metal.darker().darker());
+        g.setLineWidth(0.8);
+        g.strokeRoundRect(left, top, w, h, arc, arc);
+        g.setStroke(Color.WHITE.deriveColor(0, 1, 1, 0.55));
+        final var inset = 0.25 * scale;
+        g.strokeRoundRect(left + inset, top + inset, w - 2 * inset, h - 2 * inset, arc * 0.6, arc * 0.6);
     }
 
     private void drawPad(final GraphicsContext g, final Component component, final Footprint.Pad pad) {
         final var x = px(component.x() + pad.x());
         final var y = py(component.y() + pad.y());
         final var size = 0.42 * scale();
-        g.setFill(this.leadColor.getValue());
+        final var tin = color(this.leadColor);
+        g.setFill(new RadialGradient(0, 0, x - size * 0.15, y - size * 0.2, size * 0.7, false, CycleMethod.NO_CYCLE,
+                new Stop(0, Color.WHITE), new Stop(0.45, tin), new Stop(1, tin.darker())));
         g.fillRoundRect(x - size / 2, y - size / 2, size, size, size / 3, size / 3);
-        if (!pad.output() && this.viewModel.isOpenInput(component.id(), pad.pin())) {
+        g.setStroke(tin.darker().darker());
+        g.setLineWidth(0.6);
+        g.strokeRoundRect(x - size / 2, y - size / 2, size, size, size / 3, size / 3);
+        if (!pad.output() && openInput(component.id(), pad.pin())) {
             g.setStroke(this.unknownColor.getValue());
             g.setLineWidth(Math.max(1.5, 0.08 * scale()));
             g.strokeOval(x - size, y - size, 2 * size, 2 * size);
@@ -700,8 +1151,8 @@ public final class BoardView extends Region {
         }
     }
 
-    private void drawPreview(final GraphicsContext g) {
-        final var preview = this.viewModel.wirePreview();
+    private void drawPreview(final GraphicsContext g, final List<Stretch> stretches) {
+        final var preview = this.viewModel.wirePreview().stream().map(p -> map(p, stretches)).toList();
         if (preview.size() >= 2) {
             g.setStroke(this.selectionColor.getValue());
             g.setLineWidth(0.18 * scale());
@@ -709,7 +1160,9 @@ public final class BoardView extends Region {
             tracePath(g, preview);
             g.setLineDashes();
         }
-        this.viewModel.rubberBand().ifPresent(band -> {
+        final var rubberBand = this.viewModel.rubberBand().map(b -> new double[] {mapX(b[0], stretches),
+            mapY(b[1], stretches), mapX(b[2], stretches), mapY(b[3], stretches)});
+        rubberBand.ifPresent(band -> {
             final var left = px(Math.min(band[0], band[2]));
             final var top = py(Math.min(band[1], band[3]));
             final var w = Math.abs(band[2] - band[0]) * scale();
@@ -725,6 +1178,9 @@ public final class BoardView extends Region {
     }
 
     private void designator(final GraphicsContext g, final Component component, final double x, final double y) {
+        if (this.glyph) {
+            return;
+        }
         g.setTextBaseline(VPos.BOTTOM);
         g.setTextAlign(TextAlignment.LEFT);
         g.setFont(Font.font("System", FontWeight.BOLD, 0.75 * scale()));
@@ -737,7 +1193,9 @@ public final class BoardView extends Region {
             final boolean bold) {
         g.setTextBaseline(VPos.CENTER);
         g.setTextAlign(alignment);
-        g.setFont(Font.font("System", bold ? FontWeight.BOLD : FontWeight.NORMAL, size * scale()));
+        // a picture in the palette is so small that its marking would be unreadable at scale
+        final var points = this.glyph ? Math.max(MIN_GLYPH_FONT, size * scale()) : size * scale();
+        g.setFont(Font.font("System", bold ? FontWeight.BOLD : FontWeight.NORMAL, points));
         g.setFill(paint.getValue());
         g.fillText(text, px(x), py(y));
     }

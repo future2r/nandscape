@@ -19,8 +19,14 @@ import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.RadioMenuItem;
+import javafx.scene.control.Tab;
+import javafx.scene.control.TabPane;
+import javafx.scene.control.TitledPane;
+import javafx.scene.control.TreeView;
 import javafx.scene.image.WritableImage;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.Pane;
+import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 import javafx.stage.Stage;
 
@@ -31,6 +37,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 
 import name.ulbricht.nandscape.NandscapeApp;
+import name.ulbricht.nandscape.io.ProjectReader;
 import name.ulbricht.nandscape.settings.Appearance;
 import name.ulbricht.nandscape.settings.InMemoryPreferencesFactory;
 import name.ulbricht.nandscape.settings.SettingsStore;
@@ -67,6 +74,58 @@ class MainViewTest {
     @BeforeEach
     void clearPreferences() {
         InMemoryPreferencesFactory.reset();
+    }
+
+    @Test
+    void showsTheHierarchyTabsAndBreadcrumbs() throws Exception {
+        onFxThread(() -> {
+            final var window = new Window();
+            final var board = window.viewModel.board();
+            try (var input = MainViewTest.class.getResourceAsStream("counter.nandscape")) {
+                board.setProject(new ProjectReader().read(input));
+            }
+            final TreeView<HierarchyViewModel.Node> tree = window.control("hierarchyTree");
+            assertEquals("Counter demo", tree.getRoot().getValue().label());
+            assertEquals(2, tree.getRoot().getChildren().getFirst().getChildren().size());
+            assertEquals(2, window.<VBox>control("projectCircuitsPane").getChildren().size());
+
+            // selecting a node in the tree opens a tab and shows the path in the breadcrumbs
+            tree.getSelectionModel().select(tree.getRoot().getChildren().getFirst());
+            final TabPane tabs = window.control("circuitTabs");
+            assertEquals(List.of("Counter demo", "X1 · Counter 2 bit"),
+                    tabs.getTabs().stream().map(Tab::getText).toList());
+            assertEquals("X1 · Counter 2 bit", tabs.getSelectionModel().getSelectedItem().getText());
+            assertEquals(3, window.<HBox>control("breadcrumbs").getChildren().size());
+
+            // choosing the first tab goes back
+            tabs.getSelectionModel().select(0);
+            assertEquals(Location.main("main"), board.location());
+            board.toggleGlassBox("x1");
+            window.layout();
+            window.scene.snapshot(null);
+            return null;
+        });
+    }
+
+    @Test
+    void everyPaletteItemCanBeDragged() throws Exception {
+        onFxThread(() -> {
+            final var window = new Window();
+            final VBox palette = window.control("palette");
+            var count = 0;
+            for (final var group : palette.getChildren()) {
+                if (group instanceof final TitledPane pane && pane.getContent() instanceof final Pane content) {
+                    for (final var item : content.getChildren()) {
+                        assertTrue(item.getOnDragDetected() != null, () -> "not draggable: " + item.getUserData());
+                        assertTrue(((Label) item).getGraphic() instanceof BoardView,
+                                () -> "no picture: " + item.getUserData());
+                        count++;
+                    }
+                }
+            }
+            assertEquals(15, count);
+            return null;
+        });
     }
 
     @Test
@@ -172,6 +231,25 @@ class MainViewTest {
             assertFalse(dialog.isShowing());
             return null;
         });
+    }
+
+    /// Renders a counter with its glass box open:
+    /// `mvnw test -Dtest=MainViewTest -Dscreenshot.glassbox=target/glassbox.png`.
+    @Test
+    @EnabledIfSystemProperty(named = "screenshot.glassbox", matches = ".+")
+    void renderGlassBox() throws Exception {
+        final var image = onFxThread(() -> {
+            final var window = new Window();
+            final var board = window.viewModel.board();
+            try (var input = MainViewTest.class.getResourceAsStream("counter.nandscape")) {
+                board.setProject(new ProjectReader().read(input));
+            }
+            board.toggleGlassBox("x1");
+            window.layout();
+            window.loader.<MainViewController>getController().getBoardView().fit();
+            return window.scene.snapshot(null);
+        });
+        write(image, Path.of(System.getProperty("screenshot.glassbox")));
     }
 
     /// Renders the About dialog in light and dark:

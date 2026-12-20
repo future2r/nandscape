@@ -90,6 +90,13 @@ public enum PrimitiveType {
         return this.ordinal() <= XOR.ordinal();
     }
 
+    /// Tells whether this is a pin of a circuit.
+    ///
+    /// @return `true` for input and output pins
+    public boolean isPin() {
+        return this == INPUT_PIN || this == OUTPUT_PIN;
+    }
+
     /// Returns the input pins of a component of this type.
     ///
     /// @param inputs the number of inputs of a gate; ignored for other types

@@ -10,14 +10,15 @@
 <?import javafx.scene.control.RadioMenuItem?>
 <?import javafx.scene.control.ScrollPane?>
 <?import javafx.scene.control.SeparatorMenuItem?>
+<?import javafx.scene.control.TabPane?>
 <?import javafx.scene.control.TextField?>
 <?import javafx.scene.control.TitledPane?>
 <?import javafx.scene.control.ToggleButton?>
 <?import javafx.scene.control.ToggleGroup?>
 <?import javafx.scene.control.ToolBar?>
 <?import javafx.scene.control.Tooltip?>
+<?import javafx.scene.control.TreeView?>
 <?import javafx.scene.layout.BorderPane?>
-<?import javafx.scene.layout.FlowPane?>
 <?import javafx.scene.layout.HBox?>
 <?import javafx.scene.layout.Region?>
 <?import javafx.scene.layout.StackPane?>
@@ -62,6 +63,12 @@
                     <MenuItem fx:id="selectAllMenuItem" text="%menu.edit.selectAll" onAction="#handleSelectAll"
                         accelerator="Shortcut+A" />
                 </Menu>
+                <Menu text="%menu.circuit">
+                    <MenuItem text="%menu.circuit.new" onAction="#handleNewCircuit" accelerator="Shortcut+Shift+N" />
+                    <MenuItem fx:id="extractMenuItem" text="%menu.circuit.extract" onAction="#handleExtract" />
+                    <MenuItem fx:id="openInTabMenuItem" text="%menu.circuit.openInTab" onAction="#handleOpenInTab"
+                        accelerator="Shortcut+Enter" />
+                </Menu>
                 <Menu text="%menu.view">
                     <MenuItem fx:id="fitMenuItem" text="%menu.view.fit" onAction="#handleFit"
                         accelerator="Shortcut+0" />
@@ -86,12 +93,18 @@
                 </Menu>
             </MenuBar>
             <ToolBar>
-                <ToggleButton fx:id="runButton" text="%toolbar.run" onAction="#handleRun" styleClass="run-button">
+                <ToggleButton fx:id="runButton" accessibleText="%toolbar.run" onAction="#handleRun" styleClass="run-button">
+                    <graphic>
+                        <Region styleClass="toolbar-icon" />
+                    </graphic>
                     <tooltip>
                         <Tooltip text="%toolbar.run.tooltip" />
                     </tooltip>
                 </ToggleButton>
-                <Button fx:id="stepButton" text="%toolbar.step" onAction="#handleStep">
+                <Button fx:id="stepButton" accessibleText="%toolbar.step" onAction="#handleStep" styleClass="step-button">
+                    <graphic>
+                        <Region styleClass="toolbar-icon" />
+                    </graphic>
                     <tooltip>
                         <Tooltip text="%toolbar.step.tooltip" />
                     </tooltip>
@@ -103,18 +116,21 @@
     <left>
         <ScrollPane fx:id="paletteScroll" fitToWidth="true" styleClass="palette-scroll" prefWidth="190">
             <VBox fx:id="palette" styleClass="palette">
+                <TitledPane text="%hierarchy.title">
+                    <TreeView fx:id="hierarchyTree" styleClass="hierarchy-tree" prefHeight="150" />
+                </TitledPane>
                 <TitledPane text="%palette.gates">
-                    <FlowPane styleClass="palette-group">
+                    <VBox styleClass="palette-group">
                         <Label text="%palette.not" userData="not" styleClass="palette-item" />
                         <Label text="%palette.and" userData="and" styleClass="palette-item" />
                         <Label text="%palette.or" userData="or" styleClass="palette-item" />
                         <Label text="%palette.nand" userData="nand" styleClass="palette-item" />
                         <Label text="%palette.nor" userData="nor" styleClass="palette-item" />
                         <Label text="%palette.xor" userData="xor" styleClass="palette-item" />
-                    </FlowPane>
+                    </VBox>
                 </TitledPane>
                 <TitledPane text="%palette.io">
-                    <FlowPane styleClass="palette-group">
+                    <VBox styleClass="palette-group">
                         <Label text="%palette.switch" userData="switch" styleClass="palette-item" />
                         <Label text="%palette.button" userData="button" styleClass="palette-item" />
                         <Label text="%palette.clock" userData="clock" styleClass="palette-item" />
@@ -124,7 +140,10 @@
                         <Label text="%palette.inputPin" userData="input-pin" styleClass="palette-item" />
                         <Label text="%palette.outputPin" userData="output-pin" styleClass="palette-item" />
                         <Label text="%palette.note" userData="note" styleClass="palette-item" />
-                    </FlowPane>
+                    </VBox>
+                </TitledPane>
+                <TitledPane fx:id="projectCircuitsGroup" text="%palette.project">
+                    <VBox fx:id="projectCircuitsPane" styleClass="palette-group" />
                 </TitledPane>
             </VBox>
         </ScrollPane>
@@ -170,7 +189,21 @@
     </right>
 
     <center>
-        <StackPane fx:id="board" styleClass="board" />
+        <VBox>
+            <TabPane fx:id="circuitTabs" styleClass="circuit-tabs" />
+            <HBox styleClass="path-bar">
+                <Label styleClass="path-icon">
+                    <graphic>
+                        <Region styleClass="path-icon-shape" />
+                    </graphic>
+                    <tooltip>
+                        <Tooltip text="%hierarchy.path" />
+                    </tooltip>
+                </Label>
+                <HBox fx:id="breadcrumbs" styleClass="breadcrumbs" />
+            </HBox>
+            <StackPane fx:id="board" styleClass="board" VBox.vgrow="ALWAYS" />
+        </VBox>
     </center>
 
     <bottom>

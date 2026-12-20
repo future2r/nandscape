@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<nandscape version="1" main="main">
+  <circuit id="main" name="Counter demo">
+    <component id="y1" type="clock" x="0" y="3"/>
+    <component id="x1" type="counter" x="10" y="2"/>
+    <component id="d1" type="led" x="22" y="2"/>
+    <component id="d2" type="led" x="22" y="4">
+      <property name="color" value="green"/>
+    </component>
+    <component id="sw1" type="switch" x="0" y="10"/>
+    <component id="d3" type="led" x="16" y="10">
+      <property name="color" value="yellow"/>
+    </component>
+    <wire from="y1.Y" to="x1.C"/>
+    <wire from="x1.Q1" to="d1.A"/>
+    <wire from="x1.Q0" to="d2.A"/>
+    <wire from="sw1.Y" to="d3.A"/>
+  </circuit>
+  <circuit id="counter" name="Counter 2 bit">
+    <component id="c" type="input-pin" x="0" y="2">
+      <property name="name" value="C"/>
+    </component>
+    <component id="x1" type="tff" x="6" y="2"/>
+    <component id="x2" type="tff" x="18" y="2"/>
+    <component id="q1" type="output-pin" x="30" y="4">
+      <property name="name" value="Q1"/>
+    </component>
+    <component id="q0" type="output-pin" x="30" y="8">
+      <property name="name" value="Q0"/>
+    </component>
+    <wire from="c.Y" to="x1.C"/>
+    <wire from="x1.Q" to="x2.C"/>
+    <wire from="x1.Q" to="q0.A">
+      <point x="16" y="9"/>
+    </wire>
+    <wire from="x2.Q" to="q1.A"/>
+  </circuit>
+  <circuit id="tff" name="T flip-flop">
+    <component id="c" type="input-pin" x="0" y="0">
+      <property name="name" value="C"/>
+    </component>
+    <component id="q" type="output-pin" x="50" y="12">
+      <property name="name" value="Q"/>
+    </component>
+    <component id="u1" type="not" x="6" y="0"/>
+    <component id="u2" type="not" x="16" y="0"/>
+    <component id="u3" type="nand" x="26" y="0"/>
+    <component id="u4" type="nand" x="36" y="0"/>
+    <component id="u5" type="nand" x="6" y="6"/>
+    <component id="u6" type="nand" x="16" y="6"/>
+    <component id="u7" type="not" x="26" y="6"/>
+    <component id="u8" type="nand" x="36" y="6"/>
+    <component id="u9" type="nand" x="6" y="12"/>
+    <component id="u10" type="nand" x="16" y="12"/>
+    <component id="u11" type="nand" x="26" y="12"/>
+    <wire from="c.Y" to="u1.A"/>
+    <wire from="c.Y" to="u3.B"/>
+    <wire from="c.Y" to="u4.B"/>
+    <wire from="u11.Y" to="u2.A"/>
+    <wire from="u11.Y" to="u3.A"/>
+    <wire from="u2.Y" to="u4.A"/>
+    <wire from="u3.Y" to="u5.A"/>
+    <wire from="u6.Y" to="u5.B"/>
+    <wire from="u4.Y" to="u6.A"/>
+    <wire from="u5.Y" to="u6.B"/>
+    <wire from="u5.Y" to="u7.A"/>
+    <wire from="u5.Y" to="u8.A"/>
+    <wire from="u7.Y" to="u9.A"/>
+    <wire from="u1.Y" to="u8.B"/>
+    <wire from="u1.Y" to="u9.B"/>
+    <wire from="u8.Y" to="u10.A"/>
+    <wire from="u11.Y" to="u10.B"/>
+    <wire from="u9.Y" to="u11.A"/>
+    <wire from="u10.Y" to="u11.B"/>
+    <wire from="u10.Y" to="q.A"/>
+  </circuit>
+</nandscape>

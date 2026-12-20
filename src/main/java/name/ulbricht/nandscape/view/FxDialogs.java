@@ -8,6 +8,7 @@ import java.util.function.Supplier;
 import javafx.scene.control.Alert;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.TextInputDialog;
 import javafx.stage.FileChooser;
 import javafx.stage.Window;
 
@@ -55,6 +56,16 @@ final class FxDialogs implements Dialogs {
             return Answer.CANCEL;
         }
         return answer.get() == save ? Answer.SAVE : Answer.DISCARD;
+    }
+
+    @Override
+    public Optional<String> askCircuitName(final String suggested) {
+        final var dialog = new TextInputDialog(suggested);
+        dialog.initOwner(this.owner.get());
+        dialog.setTitle(Messages.format("application.title"));
+        dialog.setHeaderText(Messages.format("dialog.circuitName.header"));
+        dialog.setContentText(Messages.format("dialog.circuitName.label"));
+        return dialog.showAndWait().map(String::strip).filter(name -> !name.isEmpty());
     }
 
     @Override

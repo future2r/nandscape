@@ -7,6 +7,7 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 import name.ulbricht.nandscape.compile.CircuitLibrary;
+import name.ulbricht.nandscape.compile.Compiler;
 import name.ulbricht.nandscape.edit.Editor.Outcome;
 import name.ulbricht.nandscape.model.Circuit;
 import name.ulbricht.nandscape.model.Component;
@@ -205,6 +206,72 @@ class EditorTest {
 
         // only wires with both ends copied come along
         assertTrue(editor.copy(Set.of("sw1", "d1"), Set.of()).wires().isEmpty());
+    }
+
+    @Test
+    void newCircuitsGetIdsFromTheirNames() {
+        final var editor = empty();
+        assertEquals("half-adder", editor.addCircuit(" Half adder "));
+        assertEquals("half-adder-2", editor.addCircuit("Half adder"));
+        assertEquals("circuit-nand", editor.addCircuit("NAND"));
+        assertEquals("circuit-4-bit", editor.addCircuit("4 bit"));
+        assertEquals("circuit", editor.addCircuit("?"));
+        assertEquals("Half adder", editor.project().circuit("half-adder").orElseThrow().name());
+        assertEquals("main", editor.circuit().id());
+    }
+
+    @Test
+    void aCircuitCannotContainItself() {
+        final var project = new Project("main", List.of(
+                new Circuit("main", "Main", List.of(), List.of(), List.of()),
+                new Circuit("a", "A", List.of(Component.of("x1", "b", 0, 0)), List.of(), List.of()),
+                new Circuit("b", "B", List.of(), List.of(), List.of())));
+        final var onB = new Editor(project, "b", CircuitLibrary.EMPTY);
+        assertTrue(onB.wouldContainItself("b"));
+        assertTrue(onB.wouldContainItself("a"));
+        assertFalse(onB.wouldContainItself("nand"));
+        assertFalse(new Editor(project, "a", CircuitLibrary.EMPTY).wouldContainItself("b"));
+        assertFalse(new Editor(project, "main", CircuitLibrary.EMPTY).wouldContainItself("a"));
+    }
+
+    @Test
+    void aSelectionBecomesASubCircuitWithPinsWhereWiresCrossItsBorder() throws Exception {
+        final var editor = empty();
+        editor.place("switch", 0, 0);
+        editor.place("switch", 0, 4);
+        editor.place("nand", 10, 0);
+        editor.place("not", 20, 0);
+        editor.place("led", 30, 0);
+        editor.connect(pin("sw1.Y"), List.of(), pin("u1.A"));
+        editor.connect(pin("sw2.Y"), List.of(), pin("u1.B"));
+        editor.connect(pin("u1.Y"), List.of(), pin("u2.A"));
+        editor.connect(pin("u2.Y"), List.of(), pin("d1.A"));
+
+        assertEquals(Optional.of("x1"), editor.extract(Set.of("u1", "u2", "sw9"), "Inverted AND"));
+        final var main = editor.circuit();
+        assertEquals(Set.of("sw1", "sw2", "d1", "x1"), Set.copyOf(main.components().stream().map(Component::id)
+                .toList()));
+        assertEquals(Component.of("x1", "inverted-and", 10, 0), main.component("x1").orElseThrow());
+        assertEquals(Set.of(new Wire(pin("sw1.Y"), pin("x1.I1"), List.of()),
+                new Wire(pin("sw2.Y"), pin("x1.I2"), List.of()), new Wire(pin("x1.O1"), pin("d1.A"), List.of())),
+                Set.copyOf(main.wires()));
+
+        final var inside = editor.project().circuit("inverted-and").orElseThrow();
+        assertEquals("Inverted AND", inside.name());
+        assertEquals(List.of("I1", "I2"), inside.inputPins().stream().map(Circuit::pinName).toList());
+        assertEquals(List.of("O1"), inside.outputPins().stream().map(Circuit::pinName).toList());
+        assertEquals(Component.of("u1", "nand", 10, 2), inside.component("u1").orElseThrow());
+        assertEquals(4, inside.wires().size());
+        assertTrue(inside.wires().contains(new Wire(pin("u1.Y"), pin("u2.A"), List.of())));
+
+        // the flattened circuit still has both switches, the NAND and the NOT
+        final var compiled = new Compiler(CircuitLibrary.EMPTY).compile(editor.project());
+        assertEquals(Set.of("sw1", "sw2", "x1/u1", "x1/u2"), Set.copyOf(compiled.netlist().primitives().stream()
+                .map(p -> p.path()).toList()));
+        assertTrue(compiled.openInputs().isEmpty());
+
+        // nothing to move, or no room for the instance
+        assertEquals(Optional.empty(), editor.extract(Set.of("nothing"), "Empty"));
     }
 
     private static Editor empty() {

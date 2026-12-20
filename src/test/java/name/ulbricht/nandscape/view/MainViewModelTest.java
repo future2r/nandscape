@@ -15,6 +15,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import name.ulbricht.nandscape.Messages;
 import name.ulbricht.nandscape.edit.Editor;
 import name.ulbricht.nandscape.model.Endpoint;
 import name.ulbricht.nandscape.settings.Appearance;
@@ -128,6 +129,116 @@ class MainViewModelTest {
         final var again = counter.count();
         counter.pulse();
         assertEquals((again + 1) % 4, counter.count());
+    }
+
+    /// The milestone of M5: a counter becomes a sub-circuit and is opened as a glass box while the simulation runs.
+    @Test
+    void counterAsSubCircuitIsOpenedAsGlassBoxWhileRunning() throws Exception {
+        final var board = this.viewModel.board();
+        final var counter = new CounterDrawing(board, this.clock);
+        counter.draw(2);
+        final var drawn = board.project();
+
+        // select the 22 gates with a rubber band and make them a sub-circuit
+        board.pressed(7, -2, false);
+        board.dragged(95, 17);
+        board.released(95, 17);
+        this.dialogs.names.add("Counter 2 bit");
+        this.viewModel.extractSelection();
+        final var main = board.editor().circuit();
+        assertEquals(4, main.components().size());
+        final var instance = main.component("x1").orElseThrow();
+        assertEquals("counter-2-bit", instance.type());
+        final var inside = board.project().circuit("counter-2-bit").orElseThrow();
+        assertEquals("Counter 2 bit", inside.name());
+        assertEquals(1, inside.inputPins().size());
+        assertEquals(2, inside.outputPins().size());
+        assertEquals(List.of(new HierarchyViewModel.ProjectCircuit("counter-2-bit", "Counter 2 bit")),
+                this.viewModel.hierarchy().getProjectCircuits());
+
+        // the counter still counts, now with its glass box open
+        board.doubleClicked(10, 1, false);
+        assertEquals(List.of("x1"), board.openGlassBoxes());
+        board.toggleRunning();
+        final var start = counter.count();
+        for (var pulse = 1; pulse <= 3; pulse++) {
+            counter.pulse();
+            assertEquals((start + pulse) % 4, counter.count());
+            // inside the glass box, the output of the first flip-flop drives the first LED
+            assertEquals(board.value(Endpoint.parse("d1.A")), board.value("x1/", Endpoint.parse("u10.Y")));
+        }
+
+        // Ctrl+double-click opens the instance in a tab, with the values of that instance
+        final var lowBit = board.value(Endpoint.parse("d1.A"));
+        board.doubleClicked(10, 1, true);
+        final var tab = Location.main("main").child("x1", "counter-2-bit");
+        assertEquals(tab, board.location());
+        assertEquals(List.of(Location.main("main"), tab), this.viewModel.hierarchy().getTabs());
+        assertEquals(List.of("Main circuit", "X1 · Counter 2 bit"),
+                this.viewModel.hierarchy().getBreadcrumbs().stream().map(HierarchyViewModel.Crumb::label).toList());
+        assertEquals(lowBit, board.value(Endpoint.parse("u10.Y")));
+        this.viewModel.hierarchy().open(Location.main("main"));
+        counter.pulse();
+        this.viewModel.hierarchy().open(tab);
+        assertNotEquals(lowBit, board.value(Endpoint.parse("u10.Y")));
+        board.toggleRunning();
+
+        // undo brings back the flat counter and closes the tab of the circuit that is gone; redo makes it again
+        final var extracted = board.project();
+        board.undo();
+        assertEquals(drawn, board.project());
+        assertEquals(Location.main("main"), board.location());
+        assertEquals(List.of(Location.main("main")), this.viewModel.hierarchy().getTabs());
+        board.redo();
+        assertEquals(extracted, board.project());
+
+        // saved and opened again, the hierarchy is the same
+        final var file = this.folder.resolve("counter.nandscape");
+        this.dialogs.files.add(file);
+        assertTrue(this.viewModel.saveAs());
+        this.dialogs.files.add(file);
+        this.viewModel.open();
+        assertEquals(extracted, board.project());
+        assertEquals(1, this.viewModel.hierarchy().treeProperty().get().children().size());
+    }
+
+    @Test
+    void theMainCircuitOfANewProjectIsNamedInTheLanguageOfTheUserInterface() {
+        assertEquals("Main circuit", this.viewModel.board().project().mainCircuit().orElseThrow().name());
+        this.viewModel.newProject();
+        assertEquals("Main circuit", this.viewModel.board().project().mainCircuit().orElseThrow().name());
+    }
+
+    @Test
+    void newCircuitsOpenWithoutInstanceAndCannotContainThemselves() {
+        final var board = this.viewModel.board();
+        this.dialogs.names.add("Half adder");
+        this.viewModel.newCircuit();
+        final var location = Location.withoutInstance("half-adder");
+        assertEquals(location, board.location());
+        assertEquals(List.of(Location.main("main"), location), this.viewModel.hierarchy().getTabs());
+        assertEquals("Half adder", this.viewModel.hierarchy().title(location));
+
+        // without an instance there are no values, and switches cannot be operated
+        board.place("switch", 0, 0);
+        board.toggleRunning();
+        board.pressed(1, 1, false);
+        assertEquals(Logic.ZERO, board.value(Endpoint.parse("sw1.Y")));
+        board.released(1, 1);
+        board.toggleRunning();
+
+        assertTrue(board.place("half-adder", 10, 0).isEmpty());
+        assertEquals(Messages.format("status.containsItself"), board.hintProperty().get());
+
+        this.viewModel.hierarchy().close(location);
+        assertEquals(Location.main("main"), board.location());
+        assertTrue(board.place("half-adder", 10, 0).isPresent());
+        assertEquals(1, this.viewModel.hierarchy().treeProperty().get().children().size());
+
+        // a cancelled name changes nothing
+        final var before = board.project();
+        this.viewModel.newCircuit();
+        assertEquals(before, board.project());
     }
 
     @Test
@@ -298,6 +409,7 @@ class MainViewModelTest {
         private final Deque<Answer> answers = new ArrayDeque<>();
         private final List<String> asked = new ArrayList<>();
         private final List<String> errors = new ArrayList<>();
+        private final Deque<String> names = new ArrayDeque<>();
 
         @Override
         public Optional<Path> chooseFileToOpen() {
@@ -313,6 +425,11 @@ class MainViewModelTest {
         public Answer askToSave(final String name) {
             this.asked.add(name);
             return this.answers.remove();
+        }
+
+        @Override
+        public Optional<String> askCircuitName(final String suggested) {
+            return Optional.ofNullable(this.names.poll());
         }
 
         @Override

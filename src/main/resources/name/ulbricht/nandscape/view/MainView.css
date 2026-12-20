@@ -17,6 +17,7 @@
     -nandscape-segment-on: #ff3b2f;
     -nandscape-led-green: #3dff7a;
     -nandscape-led-yellow: #ffd53b;
+    -nandscape-run: #2f9e62;
 }
 
 /* The other colors of Modena are derived from these. */
@@ -49,6 +50,7 @@
     -marking-color: -nandscape-chip-marking;
     -lead-color: -nandscape-chip-lead;
     -gold-color: -nandscape-glass-box;
+    -glass-box-board-color: -nandscape-pcb-board-deep;
     -selection-color: -nandscape-selection;
     -red-color: -nandscape-segment-on;
     -green-color: -nandscape-led-green;
@@ -61,24 +63,57 @@
 }
 
 .palette-group {
-    -fx-hgap: 6;
-    -fx-vgap: 6;
-    -fx-padding: 6;
+    -fx-spacing: 2;
+    -fx-padding: 4 2;
 }
 
 .palette-item {
-    -fx-background-color: -nandscape-chip-body;
-    -fx-background-radius: 3;
-    -fx-text-fill: -nandscape-chip-lead;
-    -fx-font-weight: bold;
-    -fx-padding: 5 9;
+    -fx-graphic-text-gap: 8;
+    -fx-padding: 3 6 3 3;
+    -fx-max-width: Infinity;
     -fx-border-color: transparent;
-    -fx-border-radius: 3;
+    -fx-border-radius: 4;
+    -fx-background-radius: 4;
     -fx-cursor: hand;
 }
 
 .palette-item:hover {
+    -fx-background-color: derive(-fx-background, -6%);
     -fx-border-color: -nandscape-selection;
+}
+
+/* a component drawn on a piece of board, as on the board */
+.palette-glyph {
+    -fx-min-width: 52;
+    -fx-pref-width: 52;
+    -fx-max-width: 52;
+    -fx-min-height: 32;
+    -fx-pref-height: 32;
+    -fx-max-height: 32;
+}
+
+.toolbar-icon {
+    -fx-min-width: 14;
+    -fx-pref-width: 14;
+    -fx-max-width: 14;
+    -fx-min-height: 14;
+    -fx-pref-height: 14;
+    -fx-max-height: 14;
+    -fx-background-color: -fx-text-base-color;
+}
+
+.run-button .toolbar-icon {
+    -fx-shape: "M2 1 L13 7 L2 13 Z";
+    -fx-background-color: -nandscape-run;
+}
+
+.run-button:selected .toolbar-icon {
+    -fx-shape: "M2 1 H6 V13 H2 Z M8 1 H12 V13 H8 Z";
+    -fx-background-color: -fx-text-base-color;
+}
+
+.step-button .toolbar-icon {
+    -fx-shape: "M1 1 L9 7 L1 13 Z M10 1 H13 V13 H10 Z";
 }
 
 .status-bar {
@@ -126,4 +161,62 @@
 .about-buttons {
     -fx-alignment: center-right;
     -fx-padding: 10 20 16 20;
+}
+
+/* the path of the displayed circuit, between the tabs and the board */
+.path-bar {
+    -fx-alignment: center-left;
+    -fx-spacing: 6;
+    -fx-padding: 3 8;
+    -fx-background-color: derive(-fx-background, -4%);
+    -fx-border-color: transparent transparent -fx-box-border transparent;
+}
+
+.path-icon-shape {
+    -fx-min-width: 14;
+    -fx-pref-width: 14;
+    -fx-max-width: 14;
+    -fx-min-height: 12;
+    -fx-pref-height: 12;
+    -fx-max-height: 12;
+    -fx-shape: "M5 0 H9 V3 H7.5 V5 H13 V9 H14 V12 H10 V9 H11 V7 H3 V9 H4 V12 H0 V9 H1 V5 H6.5 V3 H5 Z";
+    -fx-background-color: -fx-text-background-color;
+    -fx-opacity: 0.65;
+}
+
+.breadcrumbs {
+    -fx-alignment: center-left;
+    -fx-spacing: 2;
+}
+
+.breadcrumbs .hyperlink {
+    -fx-padding: 1 4;
+    -fx-background-radius: 3;
+    -fx-border-color: transparent;
+    -fx-underline: false;
+}
+
+.breadcrumbs .hyperlink:hover {
+    -fx-background-color: derive(-fx-background, -12%);
+    -fx-underline: true;
+}
+
+.breadcrumbs .breadcrumb-separator {
+    -fx-opacity: 0.65;
+}
+
+.breadcrumbs .breadcrumb-current {
+    -fx-font-weight: bold;
+    -fx-padding: 1 4;
+}
+
+.circuit-tabs {
+    -fx-tab-min-height: 1.6em;
+    -fx-min-height: 2.3em;
+    -fx-pref-height: 2.3em;
+    -fx-max-height: 2.3em;
+}
+
+.circuit-tabs > .tab-content-area {
+    -fx-pref-height: 0;
 }

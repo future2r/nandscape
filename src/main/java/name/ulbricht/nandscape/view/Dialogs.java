@@ -36,6 +36,12 @@ public interface Dialogs {
     /// @return the answer
     Answer askToSave(String name);
 
+    /// Asks for the name of a new circuit.
+    ///
+    /// @param suggested the name the field starts with
+    /// @return the entered name, or empty if the user cancelled or entered nothing
+    Optional<String> askCircuitName(String suggested);
+
     /// Shows an error.
     ///
     /// @param message the text for the user

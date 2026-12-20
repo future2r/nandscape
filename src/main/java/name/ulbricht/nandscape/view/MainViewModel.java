@@ -25,7 +25,6 @@ import name.ulbricht.nandscape.edit.Fragment;
 import name.ulbricht.nandscape.io.FormatException;
 import name.ulbricht.nandscape.io.ProjectReader;
 import name.ulbricht.nandscape.io.ProjectWriter;
-import name.ulbricht.nandscape.model.Circuit;
 import name.ulbricht.nandscape.model.Project;
 import name.ulbricht.nandscape.settings.Appearance;
 import name.ulbricht.nandscape.settings.Settings;
@@ -45,6 +44,7 @@ public final class MainViewModel {
             new SimpleObjectProperty<>(this, "appearance", Appearance.SYSTEM);
     private final ObservableList<Path> recentFiles = FXCollections.observableArrayList();
     private final BoardViewModel board;
+    private final HierarchyViewModel hierarchy;
 
     private Dialogs dialogs = new Dialogs() {
         @Override
@@ -60,6 +60,11 @@ public final class MainViewModel {
         @Override
         public Answer askToSave(final String name) {
             return Answer.CANCEL;
+        }
+
+        @Override
+        public Optional<String> askCircuitName(final String suggested) {
+            return Optional.empty();
         }
 
         @Override
@@ -83,6 +88,7 @@ public final class MainViewModel {
     /// @param clock the wall-clock time in nanoseconds
     MainViewModel(final LongSupplier clock) {
         this.board = new BoardViewModel(clock);
+        this.hierarchy = new HierarchyViewModel(this.board);
         this.savedProject = this.board.project();
         this.board.revisionProperty().subscribe(this::updateTitle);
         updateTitle();
@@ -132,6 +138,13 @@ public final class MainViewModel {
         return this.board;
     }
 
+    /// Returns the navigation through the hierarchy.
+    ///
+    /// @return the view model of the tabs, the tree and the breadcrumbs
+    public HierarchyViewModel hierarchy() {
+        return this.hierarchy;
+    }
+
     /// Returns the file of the project.
     ///
     /// @return the file, or empty for a project that was never saved
@@ -155,11 +168,28 @@ public final class MainViewModel {
 
     // ---- files ----
 
+    // ---- circuits ----
+
+    /// Asks for a name, adds an empty circuit with it and opens it in a tab.
+    public void newCircuit() {
+        this.dialogs.askCircuitName(Messages.format("circuit.defaultName")).ifPresent(name ->
+                this.hierarchy.open(Location.withoutInstance(this.board.newCircuit(name))));
+    }
+
+    /// Asks for a name and moves the selection into a new circuit of that name.
+    public void extractSelection() {
+        this.dialogs.askCircuitName(Messages.format("circuit.defaultName")).ifPresent(this.board::extractSelection);
+    }
+
+    /// Opens the selected instance in a tab of its own.
+    public void openSelection() {
+        this.board.openSelection();
+    }
+
     /// Starts an empty project (Ctrl+N), after asking whether to save the changes.
     public void newProject() {
         if (confirmClose()) {
-            this.board.setProject(new Project("main", List.of(new Circuit("main", "Main", List.of(), List.of(),
-                    List.of()))));
+            this.board.setProject(BoardViewModel.emptyProject());
             this.file = Optional.empty();
             this.savedProject = this.board.project();
             this.checkedProject = null;
