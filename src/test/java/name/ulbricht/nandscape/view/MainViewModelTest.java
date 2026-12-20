@@ -202,6 +202,132 @@ class MainViewModelTest {
         assertEquals(1, this.viewModel.hierarchy().treeProperty().get().children().size());
     }
 
+    /// The milestone: the example "Counter with display" counts from 0 to 9 and starts again.
+    @Test
+    void theExampleCounterWithDisplayCountsFromZeroToNine() {
+        this.viewModel.openExample("counter-with-display");
+        final var board = this.viewModel.board();
+        // segments a to g of the digits 0 to 9
+        final var digits = List.of("1111110", "0110000", "1101101", "1111001", "0110011", "1011011", "1011111",
+                "1110000", "1111111", "1111011");
+        var steps = 0;
+        while (!digits.getFirst().equals(segments(board))) {
+            board.step();
+            steps++;
+            assertTrue(steps < 40, "the counter never shows 0");
+        }
+        for (var count = 0; count < 20; count++) {
+            assertEquals(digits.get(count % 10), segments(board), "count " + count);
+            // the counter counts on the falling edge of the clock
+            board.step();
+            board.step();
+        }
+    }
+
+    @Test
+    void examplesOpenAsUntitledProjectsWithTranslatedNames() {
+        this.viewModel.openExample("nor-latch");
+        assertEquals("NOR latch", this.viewModel.board().project().mainCircuit().orElseThrow().name());
+        assertFalse(this.viewModel.dirtyProperty().get());
+        assertNotEquals(Messages.format("status.noSimulation"),
+                this.viewModel.board().simulationStatusProperty().get());
+        this.viewModel.openExample("adder-with-switches");
+        assertNotEquals(Messages.format("status.noSimulation"),
+                this.viewModel.board().simulationStatusProperty().get());
+    }
+
+    @Test
+    void libraryCircuitsAreReadOnlyUntilTheyAreCopiedIntoTheProject() {
+        final var board = this.viewModel.board();
+        final var hierarchy = this.viewModel.hierarchy();
+        final var first = board.place("lib:half-adder", 0, 0).orElseThrow();
+        final var second = board.place("lib:half-adder", 0, 20).orElseThrow();
+        assertTrue(board.openSelection());
+        final var inLibrary = Location.main("main").child(second, "lib:half-adder");
+        assertEquals(inLibrary, board.location());
+        assertEquals(second.toUpperCase(Locale.ROOT) + " · Half adder", hierarchy.title(inLibrary));
+        assertTrue(board.isReadOnly());
+        assertFalse(board.properties().editableProperty().get());
+
+        final var before = board.project();
+        assertTrue(board.place("and", 30, 30).isEmpty());
+        assertEquals(Messages.format("status.readOnly"), board.hintProperty().get());
+        assertEquals(before, board.project());
+
+        assertEquals(Optional.of("half-adder"), board.copyIntoProject());
+        final var copied = Location.main("main").child(second, "half-adder");
+        assertEquals(copied, board.location());
+        assertFalse(board.isReadOnly());
+        assertTrue(board.properties().editableProperty().get());
+        assertFalse(hierarchy.getTabs().contains(inLibrary));
+        assertEquals("Half adder", board.project().circuit("half-adder").orElseThrow().name());
+        assertTrue(board.place("and", 30, 30).isPresent());
+        final var main = board.editorOn("main").circuit();
+        assertEquals("lib:half-adder", main.component(first).orElseThrow().type());
+        assertEquals("half-adder", main.component(second).orElseThrow().type());
+    }
+
+    @Test
+    void theSelectedLibraryInstanceCanBeCopiedIntoTheProject() {
+        final var board = this.viewModel.board();
+        board.place("and", 20, 0);
+        assertTrue(board.copyIntoProject().isEmpty());
+        assertEquals(Messages.format("status.nothingToCopy"), board.hintProperty().get());
+
+        final var id = board.place("lib:d-latch", 0, 0).orElseThrow();
+        assertEquals(Optional.of("d-latch"), board.copyIntoProject());
+        assertEquals(Location.main("main").child(id, "d-latch"), board.location());
+        board.undo();
+        assertEquals("lib:d-latch", board.project().mainCircuit().orElseThrow().component(id).orElseThrow().type());
+        assertTrue(board.project().circuit("d-latch").isEmpty());
+    }
+
+    private static String segments(final BoardViewModel board) {
+        final var text = new StringBuilder();
+        for (final var segment : List.of("a", "b", "c", "d", "e", "f", "g")) {
+            text.append(board.value(Endpoint.parse("ds1." + segment)) == Logic.ONE ? '1' : '0');
+        }
+        return text.toString();
+    }
+
+    @Test
+    void theSeedCanBeEnteredOrDrawnAndANewProjectStartsWithOne() {
+        final var board = this.viewModel.board();
+        assertEquals(1, board.seedProperty().get());
+        this.dialogs.seeds.add(42L);
+        this.viewModel.askSeed();
+        assertEquals(42, board.seedProperty().get());
+        this.viewModel.askSeed();
+        assertEquals(42, board.seedProperty().get());
+
+        board.restart();
+        assertTrue(board.seedProperty().get() >= 1);
+        this.viewModel.newProject();
+        assertEquals(1, board.seedProperty().get());
+    }
+
+    @Test
+    void inSlowMotionAChangeTakesItsTimeAndKeepsTheSpeedAfterEditing() {
+        final var board = this.viewModel.board();
+        board.speedProperty().set(1L);
+        final var source = board.place("switch", 0, 0).orElseThrow();
+        final var gate = board.place("not", 10, 0).orElseThrow();
+        final var led = board.place("led", 20, 0).orElseThrow();
+        board.connect(Endpoint.parse(source + ".Y"), Endpoint.parse(gate + ".A"));
+        board.connect(Endpoint.parse(gate + ".Y"), Endpoint.parse(led + ".A"));
+        board.toggleRunning();
+        assertEquals(Logic.ONE, board.value(Endpoint.parse(led + ".A")));
+
+        board.pressed(1, 1, false);
+        board.released(1, 1);
+        this.clock.addAndGet(500_000_000L);
+        board.frame();
+        assertEquals(Logic.ONE, board.value(Endpoint.parse(led + ".A")));
+        this.clock.addAndGet(100_000_000_000L);
+        board.frame();
+        assertEquals(Logic.ZERO, board.value(Endpoint.parse(led + ".A")));
+    }
+
     @Test
     void theMainCircuitOfANewProjectIsNamedInTheLanguageOfTheUserInterface() {
         assertEquals("Main circuit", this.viewModel.board().project().mainCircuit().orElseThrow().name());
@@ -410,6 +536,7 @@ class MainViewModelTest {
         private final List<String> asked = new ArrayList<>();
         private final List<String> errors = new ArrayList<>();
         private final Deque<String> names = new ArrayDeque<>();
+        private final Deque<Long> seeds = new ArrayDeque<>();
 
         @Override
         public Optional<Path> chooseFileToOpen() {
@@ -430,6 +557,11 @@ class MainViewModelTest {
         @Override
         public Optional<String> askCircuitName(final String suggested) {
             return Optional.ofNullable(this.names.poll());
+        }
+
+        @Override
+        public Optional<Long> askSeed(final long current) {
+            return Optional.ofNullable(this.seeds.poll());
         }
 
         @Override

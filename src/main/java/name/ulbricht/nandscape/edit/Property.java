@@ -5,6 +5,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 import name.ulbricht.nandscape.model.PrimitiveType;
 
@@ -44,6 +45,10 @@ public enum Property {
     private static final double MIN_FREQUENCY = 0.1;
     private static final double MAX_FREQUENCY = 1000;
     private static final int MAX_DELAY = 1000;
+    private static final Pattern WHOLE_DIGIT = Pattern.compile("\\d?");
+    private static final Pattern WHOLE_NUMBER = Pattern.compile("\\d{0,4}");
+    private static final Pattern DECIMAL_NUMBER = Pattern.compile("\\d{0,4}([.,]\\d{0,3})?");
+    private static final Pattern NAME_PATTERN = Pattern.compile("[^.\\s]*");
 
     private final String key;
     private final String defaultValue;
@@ -83,6 +88,22 @@ public enum Property {
     /// @return `true` if the property applies
     public boolean appliesTo(final PrimitiveType type) {
         return this.types.contains(type);
+    }
+
+    /// Tells whether a text could be the start of a valid value, so a field can refuse other keys while the user
+    /// types: digits only for whole numbers, one decimal separator for a frequency, no spaces or dots in a name.
+    /// Whether the value is in range is checked by [#normalize(String)] when it is entered.
+    ///
+    /// @param text the text of the field after a key press
+    /// @return `true` if the text may stand in the field
+    public boolean accepts(final String text) {
+        return switch (this) {
+            case INPUTS -> WHOLE_DIGIT.matcher(text).matches();
+            case DELAY -> WHOLE_NUMBER.matcher(text).matches();
+            case FREQUENCY -> DECIMAL_NUMBER.matcher(text).matches();
+            case NAME -> NAME_PATTERN.matcher(text).matches();
+            case INITIAL, VALUE, COLOR, TEXT -> true;
+        };
     }
 
     /// Checks a value entered by the user and brings it into the form stored in files.

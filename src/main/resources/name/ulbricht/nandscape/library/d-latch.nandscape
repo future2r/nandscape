@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<nandscape version="1" main="d-latch">
+    <circuit id="d-latch" name="D latch">
+        <component id="d" type="input-pin" x="0" y="0">
+            <property name="name" value="D"/>
+        </component>
+        <component id="e" type="input-pin" x="0" y="4">
+            <property name="name" value="E"/>
+        </component>
+        <component id="u1" type="not" x="8" y="8"/>
+        <component id="u2" type="nand" x="20" y="0"/>
+        <component id="u3" type="nand" x="20" y="8"/>
+        <component id="u4" type="nand" x="33" y="0"/>
+        <component id="u5" type="nand" x="33" y="8"/>
+        <component id="q" type="output-pin" x="44" y="1">
+            <property name="name" value="Q"/>
+        </component>
+        <component id="nq" type="output-pin" x="44" y="9">
+            <property name="name" value="nQ"/>
+        </component>
+        <junction id="j1" x="6" y="1"/>
+        <junction id="j2" x="17" y="5"/>
+        <junction id="j3" x="41" y="2"/>
+        <junction id="j4" x="42" y="10"/>
+        <wire from="d.Y" to="j1"/>
+        <wire from="j1" to="u2.A"/>
+        <wire from="j1" to="u1.A">
+            <point x="6" y="10"/>
+        </wire>
+        <wire from="e.Y" to="j2"/>
+        <wire from="j2" to="u2.B">
+            <point x="17" y="3"/>
+        </wire>
+        <wire from="j2" to="u3.B">
+            <point x="17" y="11"/>
+        </wire>
+        <wire from="u1.Y" to="u3.A">
+            <point x="18" y="10"/>
+            <point x="18" y="9"/>
+        </wire>
+        <wire from="u2.Y" to="u4.A">
+            <point x="28" y="2"/>
+            <point x="28" y="1"/>
+        </wire>
+        <wire from="u3.Y" to="u5.B">
+            <point x="31" y="10"/>
+            <point x="31" y="11"/>
+        </wire>
+        <wire from="u5.A" to="j3">
+            <point x="30" y="9"/>
+            <point x="30" y="14"/>
+            <point x="41" y="14"/>
+        </wire>
+        <wire from="u4.Y" to="j3"/>
+        <wire from="j3" to="q.A"/>
+        <wire from="u4.B" to="j4">
+            <point x="29" y="3"/>
+            <point x="29" y="15"/>
+            <point x="42" y="15"/>
+        </wire>
+        <wire from="u5.Y" to="j4"/>
+        <wire from="j4" to="nq.A"/>
+    </circuit>
+</nandscape>

@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<nandscape version="1" main="mux-2">
+    <circuit id="mux-2" name="2-to-1 multiplexer">
+        <component id="s" type="input-pin" x="0" y="12">
+            <property name="name" value="S"/>
+        </component>
+        <component id="a" type="input-pin" x="8" y="0">
+            <property name="name" value="A"/>
+        </component>
+        <component id="b" type="input-pin" x="8" y="6">
+            <property name="name" value="B"/>
+        </component>
+        <component id="u1" type="not" x="8" y="14"/>
+        <component id="u2" type="and" x="19" y="0"/>
+        <component id="u3" type="and" x="19" y="6"/>
+        <component id="u4" type="or" x="30" y="3"/>
+        <component id="y" type="output-pin" x="39" y="4">
+            <property name="name" value="Y"/>
+        </component>
+        <junction id="j1" x="6" y="13"/>
+        <wire from="s.Y" to="j1"/>
+        <wire from="j1" to="u1.A">
+            <point x="6" y="16"/>
+        </wire>
+        <wire from="j1" to="u3.B">
+            <point x="17" y="13"/>
+            <point x="17" y="9"/>
+        </wire>
+        <wire from="a.Y" to="u2.A"/>
+        <wire from="b.Y" to="u3.A"/>
+        <wire from="u1.Y" to="u2.B">
+            <point x="16" y="16"/>
+            <point x="16" y="3"/>
+        </wire>
+        <wire from="u2.Y" to="u4.A">
+            <point x="27" y="2"/>
+            <point x="27" y="4"/>
+        </wire>
+        <wire from="u3.Y" to="u4.B">
+            <point x="28" y="8"/>
+            <point x="28" y="6"/>
+        </wire>
+        <wire from="u4.Y" to="y.A"/>
+    </circuit>
+</nandscape>

@@ -5,6 +5,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -17,10 +18,12 @@ import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
+import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.RadioMenuItem;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
+import javafx.scene.control.TextField;
 import javafx.scene.control.TitledPane;
 import javafx.scene.control.TreeView;
 import javafx.scene.image.WritableImage;
@@ -38,9 +41,13 @@ import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 
 import name.ulbricht.nandscape.NandscapeApp;
 import name.ulbricht.nandscape.io.ProjectReader;
+import name.ulbricht.nandscape.library.BuiltInLibrary;
+import name.ulbricht.nandscape.model.Component;
+import name.ulbricht.nandscape.model.Endpoint;
 import name.ulbricht.nandscape.settings.Appearance;
 import name.ulbricht.nandscape.settings.InMemoryPreferencesFactory;
 import name.ulbricht.nandscape.settings.SettingsStore;
+import name.ulbricht.nandscape.sim.Logic;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -74,6 +81,45 @@ class MainViewTest {
     @BeforeEach
     void clearPreferences() {
         InMemoryPreferencesFactory.reset();
+    }
+
+    @Test
+    void theInputsChoiceChangesTheGateAndMakesRoomBelowIt() throws Exception {
+        onFxThread(() -> {
+            final var window = new Window();
+            final var board = window.viewModel.board();
+            board.place("and", 10, 10);
+            final ChoiceBox<String> inputs = window.control("inputsChoice");
+            assertEquals("2", inputs.getValue());
+            inputs.setValue("3");
+            assertEquals(Optional.of("3"),
+                    board.editor().circuit().component("u1").orElseThrow().property("inputs"));
+
+            // a gate right below makes room for a fourth input
+            assertTrue(board.place("and", 10, 18).isPresent());
+            board.pressed(12, 12, false);
+            board.released(12, 12);
+            inputs.setValue("4");
+            assertEquals("4", inputs.getValue());
+
+            // the delay takes digits only
+            final TextField delay = window.control("delayField");
+            delay.appendText("x");
+            assertEquals("1", delay.getText());
+            delay.appendText("5");
+            assertEquals("15", delay.getText());
+            assertEquals(20, board.editor().circuit().component("u2").orElseThrow().y());
+
+            // in a library circuit nothing can be changed: the stored value is shown again
+            assertTrue(board.place("lib:half-adder", 40, 0).isPresent());
+            board.openSelection();
+            board.pressed(9.5, 2, false);
+            board.released(9.5, 2);
+            assertEquals("2", inputs.getValue());
+            assertTrue(inputs.getParent().isDisabled());
+            assertEquals("lib:half-adder", board.editor().circuit().id());
+            return null;
+        });
     }
 
     @Test
@@ -123,7 +169,7 @@ class MainViewTest {
                     }
                 }
             }
-            assertEquals(15, count);
+            assertEquals(28, count);
             return null;
         });
     }
@@ -142,7 +188,7 @@ class MainViewTest {
         onFxThread(() -> {
             final var window = new Window();
             final var board = window.<Pane>control("board");
-            final var green = Color.web("#1c6b44");
+            final var green = Color.web("#143a27");
             assertEquals(green, board.getBackground().getFills().getFirst().getFill());
 
             window.viewModel.appearanceProperty().set(Appearance.DARK);
@@ -252,6 +298,27 @@ class MainViewTest {
         write(image, Path.of(System.getProperty("screenshot.glassbox")));
     }
 
+    /// Renders every library circuit, opened from an instance, into a folder:
+    /// `mvnw test -Dtest=MainViewTest -Dscreenshot.library=target/library`.
+    @Test
+    @EnabledIfSystemProperty(named = "screenshot.library", matches = ".+")
+    void renderLibrary() throws Exception {
+        final var folder = Path.of(System.getProperty("screenshot.library"));
+        Files.createDirectories(folder);
+        for (final var id : BuiltInLibrary.IDS) {
+            final var image = onFxThread(() -> {
+                final var window = new Window();
+                final var board = window.viewModel.board();
+                board.place(Component.LIBRARY_PREFIX + id, 0, 0);
+                board.openSelection();
+                window.layout();
+                window.loader.<MainViewController>getController().getBoardView().fit();
+                return window.scene.snapshot(null);
+            });
+            write(image, folder.resolve(id + ".png"));
+        }
+    }
+
     /// Renders the About dialog in light and dark:
     /// `mvnw test -Dtest=MainViewTest -Dscreenshot.about=target/about.png`, the dark one next to it.
     @Test
@@ -302,11 +369,24 @@ class MainViewTest {
         return onFxThread(() -> {
             final var window = new Window();
             window.viewModel.appearanceProperty().set(appearance);
-            drawLatch(window.viewModel.board());
+            // the example of the library, counted up to 7
+            window.viewModel.openExample("counter-with-display");
+            final var board = window.viewModel.board();
+            while (!"1110000".equals(segments(board))) {
+                board.step();
+            }
             window.layout();
             window.loader.<MainViewController>getController().getBoardView().fit();
             return window.scene.snapshot(null);
         });
+    }
+
+    private static String segments(final BoardViewModel board) {
+        final var text = new StringBuilder();
+        for (final var segment : List.of("a", "b", "c", "d", "e", "f", "g")) {
+            text.append(board.value(Endpoint.parse("ds1." + segment)) == Logic.ONE ? '1' : '0');
+        }
+        return text.toString();
     }
 
     /// Draws an SR latch from two NOR gates with switches and LEDs, as in the milestone test, and sets it.

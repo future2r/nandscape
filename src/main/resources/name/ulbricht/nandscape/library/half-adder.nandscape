@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<nandscape version="1" main="half-adder">
+    <circuit id="half-adder" name="Half adder">
+        <component id="a" type="input-pin" x="0" y="0">
+            <property name="name" value="A"/>
+        </component>
+        <component id="b" type="input-pin" x="0" y="4">
+            <property name="name" value="B"/>
+        </component>
+        <component id="u1" type="xor" x="9" y="0"/>
+        <component id="u2" type="and" x="9" y="6"/>
+        <component id="s" type="output-pin" x="18" y="1">
+            <property name="name" value="S"/>
+        </component>
+        <component id="c" type="output-pin" x="18" y="7">
+            <property name="name" value="C"/>
+        </component>
+        <junction id="j1" x="7" y="1"/>
+        <junction id="j2" x="6" y="5"/>
+        <wire from="a.Y" to="j1"/>
+        <wire from="j1" to="u2.A">
+            <point x="7" y="7"/>
+        </wire>
+        <wire from="j1" to="u1.A"/>
+        <wire from="b.Y" to="j2"/>
+        <wire from="j2" to="u1.B">
+            <point x="6" y="3"/>
+        </wire>
+        <wire from="j2" to="u2.B">
+            <point x="6" y="9"/>
+        </wire>
+        <wire from="u1.Y" to="s.A"/>
+        <wire from="u2.Y" to="c.A"/>
+    </circuit>
+</nandscape>

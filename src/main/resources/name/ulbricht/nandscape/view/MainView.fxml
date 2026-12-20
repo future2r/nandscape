@@ -40,6 +40,13 @@
                     <MenuItem text="%menu.file.new" onAction="#handleNew" accelerator="Shortcut+N" />
                     <MenuItem text="%menu.file.open" onAction="#handleOpen" accelerator="Shortcut+O" />
                     <Menu fx:id="recentMenu" text="%menu.file.recent" />
+                    <Menu text="%menu.file.examples">
+                        <MenuItem text="%example.counter-with-display" userData="counter-with-display"
+                            onAction="#handleExample" />
+                        <MenuItem text="%example.nor-latch" userData="nor-latch" onAction="#handleExample" />
+                        <MenuItem text="%example.adder-with-switches" userData="adder-with-switches"
+                            onAction="#handleExample" />
+                    </Menu>
                     <SeparatorMenuItem />
                     <MenuItem text="%menu.file.save" onAction="#handleSave" accelerator="Shortcut+S" />
                     <MenuItem text="%menu.file.saveAs" onAction="#handleSaveAs" accelerator="Shortcut+Shift+S" />
@@ -68,6 +75,7 @@
                     <MenuItem fx:id="extractMenuItem" text="%menu.circuit.extract" onAction="#handleExtract" />
                     <MenuItem fx:id="openInTabMenuItem" text="%menu.circuit.openInTab" onAction="#handleOpenInTab"
                         accelerator="Shortcut+Enter" />
+                    <MenuItem text="%menu.circuit.copyIntoProject" onAction="#handleCopyIntoProject" />
                 </Menu>
                 <Menu text="%menu.view">
                     <MenuItem fx:id="fitMenuItem" text="%menu.view.fit" onAction="#handleFit"
@@ -87,6 +95,9 @@
                         accelerator="F5" />
                     <MenuItem fx:id="stepMenuItem" text="%menu.simulation.step" onAction="#handleStep"
                         accelerator="F6" />
+                    <SeparatorMenuItem />
+                    <MenuItem fx:id="seedMenuItem" onAction="#handleSeed" />
+                    <MenuItem text="%menu.simulation.restart" onAction="#handleRestart" />
                 </Menu>
                 <Menu text="%menu.help">
                     <MenuItem text="%menu.help.about" onAction="#handleAbout" />
@@ -109,6 +120,11 @@
                         <Tooltip text="%toolbar.step.tooltip" />
                     </tooltip>
                 </Button>
+                <ChoiceBox fx:id="speedChoice" accessibleText="%toolbar.speed.tooltip">
+                    <tooltip>
+                        <Tooltip text="%toolbar.speed.tooltip" />
+                    </tooltip>
+                </ChoiceBox>
             </ToolBar>
         </VBox>
     </top>
@@ -142,6 +158,23 @@
                         <Label text="%palette.note" userData="note" styleClass="palette-item" />
                     </VBox>
                 </TitledPane>
+                <TitledPane text="%palette.library">
+                    <VBox styleClass="palette-group">
+                        <Label text="%library.half-adder" userData="lib:half-adder" styleClass="palette-item" />
+                        <Label text="%library.full-adder" userData="lib:full-adder" styleClass="palette-item" />
+                        <Label text="%library.adder-4bit" userData="lib:adder-4bit" styleClass="palette-item" />
+                        <Label text="%library.mux-2" userData="lib:mux-2" styleClass="palette-item" />
+                        <Label text="%library.decoder-2to4" userData="lib:decoder-2to4" styleClass="palette-item" />
+                        <Label text="%library.rs-latch-nor" userData="lib:rs-latch-nor" styleClass="palette-item" />
+                        <Label text="%library.rs-latch-nand" userData="lib:rs-latch-nand" styleClass="palette-item" />
+                        <Label text="%library.d-latch" userData="lib:d-latch" styleClass="palette-item" />
+                        <Label text="%library.d-flipflop" userData="lib:d-flipflop" styleClass="palette-item" />
+                        <Label text="%library.t-flipflop" userData="lib:t-flipflop" styleClass="palette-item" />
+                        <Label text="%library.counter-4bit" userData="lib:counter-4bit" styleClass="palette-item" />
+                        <Label text="%library.decade-counter" userData="lib:decade-counter" styleClass="palette-item" />
+                        <Label text="%library.bcd-to-7seg" userData="lib:bcd-to-7seg" styleClass="palette-item" />
+                    </VBox>
+                </TitledPane>
                 <TitledPane fx:id="projectCircuitsGroup" text="%palette.project">
                     <VBox fx:id="projectCircuitsPane" styleClass="palette-group" />
                 </TitledPane>
@@ -156,7 +189,7 @@
                 <Label fx:id="propertiesDetails" wrapText="true" />
                 <VBox fx:id="inputsRow" styleClass="property-row">
                     <Label text="%properties.inputs" />
-                    <TextField fx:id="inputsField" />
+                    <ChoiceBox fx:id="inputsChoice" />
                 </VBox>
                 <VBox fx:id="delayRow" styleClass="property-row">
                     <Label text="%properties.delay" />

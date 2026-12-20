@@ -5,19 +5,24 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
+import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.ReadOnlyBooleanProperty;
 import javafx.beans.property.ReadOnlyBooleanWrapper;
 import javafx.beans.property.ReadOnlyLongProperty;
 import javafx.beans.property.ReadOnlyLongWrapper;
 import javafx.beans.property.ReadOnlyStringProperty;
 import javafx.beans.property.ReadOnlyStringWrapper;
+import javafx.beans.property.SimpleObjectProperty;
 
 import name.ulbricht.nandscape.Messages;
 import name.ulbricht.nandscape.compile.CircuitLibrary;
@@ -28,6 +33,7 @@ import name.ulbricht.nandscape.edit.Editor;
 import name.ulbricht.nandscape.edit.Fragment;
 import name.ulbricht.nandscape.edit.History;
 import name.ulbricht.nandscape.edit.Property;
+import name.ulbricht.nandscape.library.BuiltInLibrary;
 import name.ulbricht.nandscape.model.Circuit;
 import name.ulbricht.nandscape.model.Component;
 import name.ulbricht.nandscape.model.Endpoint;
@@ -45,11 +51,17 @@ import name.ulbricht.nandscape.sim.Simulation;
 /// class reports; it needs no running JavaFX.
 public final class BoardViewModel {
 
-    /// The seed for the random values at power-up.
+    /// The speeds to choose from, in ticks per second: real time and three steps of slow motion.
+    public static final List<Long> SPEEDS = List.of(Simulation.TICKS_PER_SECOND, 100L, 10L, 1L);
+
+    /// The seed for the random values at power-up on a new board.
     private static final long SEED = 1;
+    /// The largest random seed of a restart; small numbers are easy to note and enter again.
+    private static final int MAX_RANDOM_SEED = 1_000_000;
     /// How long a new simulation runs right away, so that the values of the switches have arrived.
     private static final long SETTLE_TICKS = 10_000;
     private static final String MAIN = "main";
+    private static final Map<Locale, BuiltInLibrary> LIBRARIES = new ConcurrentHashMap<>();
     /// How far a pasted copy is moved from the original, in grid units per try.
     private static final int PASTE_OFFSET = 2;
     /// How often pasting tries a place further away.
@@ -61,7 +73,7 @@ public final class BoardViewModel {
     }
 
     private final LongSupplier clock;
-    private final CircuitLibrary library = CircuitLibrary.EMPTY;
+    private final CircuitLibrary library = library();
     private final ReadOnlyStringWrapper hint =
             new ReadOnlyStringWrapper(this, "hint", Messages.format("status.ready"));
     private final ReadOnlyStringWrapper simulationStatus = new ReadOnlyStringWrapper(this, "simulationStatus");
@@ -70,6 +82,8 @@ public final class BoardViewModel {
     private Location location = Location.main(MAIN);
     private Consumer<Location> onOpen = _ -> { };
     private final ReadOnlyLongWrapper revision = new ReadOnlyLongWrapper(this, "revision");
+    private final ObjectProperty<Long> speed = new SimpleObjectProperty<>(this, "speed", Simulation.TICKS_PER_SECOND);
+    private final ReadOnlyLongWrapper seed = new ReadOnlyLongWrapper(this, "seed", SEED);
 
     private Editor editor;
     private final Set<String> selectedIds = new HashSet<>();
@@ -104,7 +118,17 @@ public final class BoardViewModel {
     /// @param clock the wall-clock time in nanoseconds, as from [System#nanoTime()]
     public BoardViewModel(final LongSupplier clock) {
         this.clock = clock;
+        this.speed.subscribe(value -> this.scheduler.ifPresent(s -> s.setTicksPerSecond(value)));
         setProject(emptyProject());
+    }
+
+    /// Returns the built-in library with the circuit names in the language of the user interface. It is read once
+    /// per language.
+    ///
+    /// @return the library
+    static BuiltInLibrary library() {
+        return LIBRARIES.computeIfAbsent(Locale.getDefault(),
+                _ -> BuiltInLibrary.load(id -> Messages.format("library." + id)));
     }
 
     /// Creates a project with an empty main circuit, named in the language of the user interface.
@@ -287,7 +311,7 @@ public final class BoardViewModel {
     /// @return the id of the new circuit
     public String newCircuit(final String name) {
         final var ids = new ArrayList<String>();
-        change(() -> {
+        record(() -> {
             ids.add(this.editor.addCircuit(name));
             return Editor.Outcome.DONE;
         });
@@ -300,6 +324,9 @@ public final class BoardViewModel {
     /// @param name the name of the new circuit
     /// @return the id of the new circuit, or empty if nothing could be moved or the instance does not fit
     public Optional<String> extractSelection(final String name) {
+        if (refusedAsReadOnly()) {
+            return Optional.empty();
+        }
         final var instance = new ArrayList<String>();
         change(() -> {
             final var id = this.editor.extract(this.selectedIds, name);
@@ -316,6 +343,84 @@ public final class BoardViewModel {
         return this.editor.circuit().component(instance.getFirst()).map(Component::type);
     }
 
+    /// Copies a library circuit into the project, so it can be changed, and opens the copy. The circuit is that of
+    /// the selected instance or, while a library circuit is shown, that of the instance it is shown through. Only
+    /// this instance uses the copy; other instances keep using the library.
+    ///
+    /// @return the id of the copy, or empty if there is nothing to copy; the reason is shown as a hint
+    public Optional<String> copyIntoProject() {
+        final String instanceId;
+        final Location parent;
+        if (this.editor.isReadOnly()) {
+            final var path = this.location.path().orElse(List.of());
+            if (path.isEmpty()) {
+                setHint("status.nothingToCopy");
+                return Optional.empty();
+            }
+            instanceId = path.getLast();
+            parent = parentOf(path);
+        } else {
+            final var selected = this.selectedIds.size() == 1
+                    ? this.editor.circuit().component(this.selectedIds.iterator().next())
+                    : Optional.<Component>empty();
+            if (selected.isEmpty() || !Editor.isLibraryId(selected.get().type())) {
+                setHint("status.nothingToCopy");
+                return Optional.empty();
+            }
+            instanceId = selected.get().id();
+            parent = this.location;
+        }
+        final var before = this.editor.project();
+        final var parentEditor = resolve(before, parent).filter(e -> !e.isReadOnly());
+        if (parentEditor.isEmpty()) {
+            setHint("status.readOnly");
+            return Optional.empty();
+        }
+        final var copy = parentEditor.get().copyIntoProject(instanceId);
+        if (copy.isEmpty()) {
+            setHint("status.nothingToCopy");
+            return Optional.empty();
+        }
+        this.history.record(before);
+        this.editor = parentEditor.get();
+        this.location = parent;
+        this.mode = Mode.NONE;
+        this.glassBoxes.clear();
+        selectOnly(Set.of(), Set.of());
+        setHint("status.ready");
+        changed();
+        this.onOpen.accept(parent.child(instanceId, copy.get()));
+        return copy;
+    }
+
+    /// Tells whether the shown circuit belongs to the library and cannot be changed.
+    ///
+    /// @return `true` for a library circuit
+    public boolean isReadOnly() {
+        return this.editor.isReadOnly();
+    }
+
+    /// Finds a circuit of the project or of the library.
+    ///
+    /// @param circuitId the id of the circuit
+    /// @return the circuit, or empty if there is none
+    public Optional<Circuit> circuit(final String circuitId) {
+        return this.editor.lookup(circuitId);
+    }
+
+    /// Returns the location of the instance that contains the last instance of a path.
+    private Location parentOf(final List<String> path) {
+        final var project = this.editor.project();
+        var location = Location.main(project.main());
+        var current = new Editor(project, project.main(), this.library);
+        for (final var id : path.subList(0, path.size() - 1)) {
+            final var definition = current.circuit().component(id).flatMap(current::definition).orElseThrow();
+            location = location.child(id, definition.id());
+            current = new Editor(project, definition.id(), this.library);
+        }
+        return location;
+    }
+
     /// Returns an editor on a circuit of the project, to look into it.
     ///
     /// @param circuitId the id of the circuit
@@ -328,16 +433,17 @@ public final class BoardViewModel {
     ///
     /// @return an editor on the circuit, or empty if the location does not exist in the project
     private Optional<Editor> resolve(final Project project, final Location target) {
-        if (project.circuit(target.circuitId()).isEmpty()) {
+        final var root = new Editor(project, project.main(), this.library);
+        if (root.lookup(target.circuitId()).isEmpty()) {
             return Optional.empty();
         }
         if (target.path().isEmpty()) {
             return Optional.of(new Editor(project, target.circuitId(), this.library));
         }
-        var current = new Editor(project, project.main(), this.library);
+        var current = root;
         for (final var id : target.path().get()) {
             final var definition = current.circuit().component(id).flatMap(current::definition);
-            if (definition.isEmpty() || project.circuit(definition.get().id()).isEmpty()) {
+            if (definition.isEmpty()) {
                 return Optional.empty();
             }
             current = new Editor(project, definition.get().id(), this.library);
@@ -349,6 +455,7 @@ public final class BoardViewModel {
     ///
     /// @param project the project
     public void setProject(final Project project) {
+        this.seed.set(SEED);
         this.editor = new Editor(project, project.main(), this.library);
         this.location = Location.main(project.main());
         this.selectedIds.clear();
@@ -505,7 +612,7 @@ public final class BoardViewModel {
             return;
         }
         final var endpoint = this.editor.endpointAt(x, y);
-        if (endpoint.isPresent()) {
+        if (endpoint.isPresent() && !this.editor.isReadOnly()) {
             this.mode = Mode.WIRE_DRAG;
             this.wireStart = endpoint;
             this.corners.clear();
@@ -522,7 +629,7 @@ public final class BoardViewModel {
             } else if (!this.selectedIds.contains(component.get())) {
                 selectOnly(Set.of(component.get()), Set.of());
             }
-            if (this.selectedIds.contains(component.get())) {
+            if (this.selectedIds.contains(component.get()) && !this.editor.isReadOnly()) {
                 this.mode = Mode.MOVE;
                 this.startX = x;
                 this.startY = y;
@@ -618,7 +725,7 @@ public final class BoardViewModel {
 
     /// Deletes the selection (Del).
     public void deleteSelection() {
-        if (this.selectedIds.isEmpty() && this.selectedWires.isEmpty()) {
+        if (refusedAsReadOnly() || this.selectedIds.isEmpty() && this.selectedWires.isEmpty()) {
             return;
         }
         change(() -> {
@@ -711,7 +818,7 @@ public final class BoardViewModel {
     /// @param fragment the fragment
     /// @return `true` if inserted, `false` if no free place was found
     public boolean paste(final Fragment fragment) {
-        if (fragment.isEmpty()) {
+        if (refusedAsReadOnly() || fragment.isEmpty()) {
             return false;
         }
         for (var step = 1; step <= PASTE_TRIES; step++) {
@@ -791,6 +898,33 @@ public final class BoardViewModel {
         });
         updateSimulationStatus();
         redraw();
+    }
+
+    /// How fast signals travel, in ticks per second; one of [#SPEEDS]. Real time is the default.
+    ///
+    /// @return the property
+    public ObjectProperty<Long> speedProperty() {
+        return this.speed;
+    }
+
+    /// The seed for the random values at power-up; the same seed gives the same start.
+    ///
+    /// @return the observable seed
+    public ReadOnlyLongProperty seedProperty() {
+        return this.seed.getReadOnlyProperty();
+    }
+
+    /// Restarts the simulation with another seed; switches keep their values.
+    ///
+    /// @param newSeed the seed
+    public void setSeed(final long newSeed) {
+        this.seed.set(newSeed);
+        recompile();
+    }
+
+    /// Restarts the simulation with a random seed, which is shown in the Simulation menu.
+    public void restart() {
+        setSeed(ThreadLocalRandom.current().nextInt(1, MAX_RANDOM_SEED));
     }
 
     /// Advances to the next clock edge (F6).
@@ -891,6 +1025,7 @@ public final class BoardViewModel {
             case OCCUPIED -> setHint("status.occupied");
             case TWO_DRIVERS -> setHint("status.twoDrivers");
             case SAME_END -> setHint("status.sameEnd");
+            case READ_ONLY -> setHint("status.readOnly");
             default -> throw new IllegalStateException(outcome.name());
         }
     }
@@ -905,12 +1040,13 @@ public final class BoardViewModel {
         final var wasRunning = this.scheduler.map(Scheduler::isRunning).orElse(false);
         try {
             final var result = new Compiler(this.library).compile(this.editor.project());
-            final var newSimulation = new Simulation(result.netlist(), SEED);
+            final var newSimulation = new Simulation(result.netlist(), this.seed.get());
             this.sourceValues.keySet().removeIf(path -> result.netlist().primitives().stream()
                     .noneMatch(p -> p instanceof Primitive.Source && p.path().equals(path)));
             this.sourceValues.forEach(newSimulation::set);
             newSimulation.runUntil(newSimulation.time() + SETTLE_TICKS);
             final var newScheduler = new Scheduler(newSimulation);
+            newScheduler.setTicksPerSecond(this.speed.get());
             if (wasRunning) {
                 newScheduler.start(this.clock.getAsLong());
             }
@@ -962,6 +1098,7 @@ public final class BoardViewModel {
 
     /// Fills the properties panel again if the project or the selection changed.
     private void updateProperties() {
+        this.properties.setEditable(!this.editor.isReadOnly());
         // the project is compared by identity: every change makes a new one
         final var source = List.of(Set.copyOf(this.selectedIds), Set.copyOf(this.selectedWires));
         if (this.editor.project() == this.propertiesProject && source.equals(this.propertiesSource)) {
@@ -987,13 +1124,32 @@ public final class BoardViewModel {
     }
 
     /// Makes a change that can be undone.
+    /// Makes a change of the edited circuit and records it for undo; a library circuit is not changed.
     private Editor.Outcome change(final Supplier<Editor.Outcome> action) {
+        if (this.editor.isReadOnly()) {
+            setHint("status.readOnly");
+            return Editor.Outcome.READ_ONLY;
+        }
+        return record(action);
+    }
+
+    /// Makes a change and records it for undo.
+    private Editor.Outcome record(final Supplier<Editor.Outcome> action) {
         final var before = this.editor.project();
         final var outcome = action.get();
         if (outcome == Editor.Outcome.DONE && !before.equals(this.editor.project())) {
             this.history.record(before);
         }
         return outcome;
+    }
+
+    /// Tells whether the edited circuit belongs to the library and shows a hint then.
+    private boolean refusedAsReadOnly() {
+        if (this.editor.isReadOnly()) {
+            setHint("status.readOnly");
+            return true;
+        }
+        return false;
     }
 
     /// Shows a project from the history.

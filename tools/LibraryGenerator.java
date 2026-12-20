@@ -1,0 +1,669 @@
+import java.io.FileOutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.*;
+
+import name.ulbricht.nandscape.edit.Footprint;
+import name.ulbricht.nandscape.io.ProjectWriter;
+import name.ulbricht.nandscape.model.*;
+
+/// Generates the circuits of the built-in library and the examples of nandscape: it places the components in the
+/// columns given below, routes every net with one track per channel between two columns (straight along free rows
+/// to later columns, along a lane below the components for connections back to the left) and orders the tracks so
+/// that few wires cross.
+///
+/// Run it from the project root after `mvnw compile` with
+/// `java -cp target/classes tools/LibraryGenerator.java`. It overwrites the files in `library/` and `examples/` of
+/// the resources; `BuiltInLibraryTest` checks their function and layout.
+public final class LibraryGenerator {
+
+    private static final Path LIBRARY_DIRECTORY = Path.of("src/main/resources/name/ulbricht/nandscape/library");
+    private static final Path EXAMPLE_DIRECTORY = Path.of("src/main/resources/name/ulbricht/nandscape/examples");
+
+    record Part(String id, String type, int col, int y, Map<String, String> props) {
+        Component component(final int x) {
+            return new Component(id, type, x, y, props);
+        }
+    }
+
+    record Sink(String end, boolean lane) {
+    }
+
+    record Net(String from, List<Sink> to) {
+    }
+
+    static final class Def {
+        final String id;
+        final String name;
+        final List<Part> parts = new ArrayList<>();
+        final List<Net> nets = new ArrayList<>();
+
+        Def(final String id, final String name) {
+            this.id = id;
+            this.name = name;
+        }
+
+        Def part(final String id, final String type, final int col, final int y, final String... props) {
+            final var map = new LinkedHashMap<String, String>();
+            for (var i = 0; i < props.length; i += 2) {
+                map.put(props[i], props[i + 1]);
+            }
+            parts.add(new Part(id, type, col, y, map));
+            return this;
+        }
+
+        Def in(final String id, final String name, final int col, final int y) {
+            return part(id, "input-pin", col, y, "name", name);
+        }
+
+        Def out(final String id, final String name, final int col, final int y) {
+            return part(id, "output-pin", col, y, "name", name);
+        }
+
+        /// A sink starting with `~` goes along a lane below the components.
+        Def net(final String from, final String... to) {
+            nets.add(new Net(from, Arrays.stream(to).map(t -> t.startsWith("~") ? new Sink(t.substring(1), true)
+                    : new Sink(t, false)).toList()));
+            return this;
+        }
+    }
+
+    static final Map<String, Circuit> LIBRARY = new HashMap<>();
+
+    static Footprint footprint(final Component c) {
+        return Footprint.of(c, c.type().startsWith("lib:") ? Optional.of(LIBRARY.get(c.type())) : Optional.empty());
+    }
+
+    // ---- geometry helpers ----
+
+    record P(int x, int y) {
+    }
+
+    record Pad(Part part, Footprint.Pad pad) {
+    }
+
+    enum Kind { ADJ, FEED, LANE }
+
+    record Route(Pad pad, int col, int row, Kind kind, int channel) {
+    }
+
+    static Circuit layout(final Def def) {
+        final var byId = new HashMap<String, Part>();
+        def.parts.forEach(p -> byId.put(p.id(), p));
+        final var columns = def.parts.stream().mapToInt(Part::col).max().orElse(0) + 1;
+        final var colWidth = new int[columns];
+        var maxBottom = 0;
+        for (final var p : def.parts) {
+            final var fp = footprint(p.component(0));
+            colWidth[p.col()] = Math.max(colWidth[p.col()], fp.width());
+            maxBottom = Math.max(maxBottom, p.y() + fp.height());
+        }
+        // per net: source, routes
+        record Plan(Net net, Pad src, int srcCol, int srcRow, List<Route> routes, boolean straight, int lane,
+                Map<Integer, TreeSet<Integer>> rows, int feedEnd) {
+        }
+        final var plans = new ArrayList<Plan>();
+        var lanes = 0;
+        for (final var net : def.nets) {
+            final var src = pad(byId, net.from());
+            final var srcRow = src.part().y() + src.pad().y();
+            final var cs = src.part().col();
+            final var routes = new ArrayList<Route>();
+            var needsLane = false;
+            for (final var sink : net.to()) {
+                final var pad = pad(byId, sink.end());
+                final var ck = pad.part().col();
+                final var row = pad.part().y() + pad.pad().y();
+                final Kind kind;
+                if (ck == cs + 1 && !sink.lane()) {
+                    kind = Kind.ADJ;
+                } else if (ck > cs + 1 && !sink.lane()) {
+                    kind = Kind.FEED;
+                } else {
+                    kind = Kind.LANE;
+                    needsLane = true;
+                }
+                if (ck - 1 < 0) {
+                    throw new IllegalStateException(def.id + ": sink in column 0: " + sink.end());
+                }
+                routes.add(new Route(pad, ck, row, kind, kind == Kind.ADJ ? cs : ck - 1));
+            }
+            final var straight = routes.size() == 1 && routes.getFirst().kind() == Kind.ADJ
+                    && routes.getFirst().row() == srcRow;
+            final var lane = needsLane ? maxBottom + 2 + lanes++ : -1;
+            final var rows = new TreeMap<Integer, TreeSet<Integer>>();
+            var feedEnd = cs - 1;
+            if (!straight) {
+                for (final var r : routes) {
+                    rows.computeIfAbsent(r.channel(), _ -> new TreeSet<>()).add(r.row());
+                    switch (r.kind()) {
+                        case ADJ -> rows.get(r.channel()).add(srcRow);
+                        case FEED -> {
+                            rows.get(r.channel()).add(srcRow);
+                            feedEnd = Math.max(feedEnd, r.channel());
+                        }
+                        case LANE -> {
+                            rows.get(r.channel()).add(lane);
+                            rows.computeIfAbsent(cs, _ -> new TreeSet<>()).add(srcRow);
+                            rows.get(cs).add(lane);
+                        }
+                    }
+                }
+                // feed-through: the source row must be free in the columns it crosses
+                for (var c = cs + 1; c <= feedEnd; c++) {
+                    for (final var p : def.parts) {
+                        if (p.col() == c) {
+                            final var fp = footprint(p.component(0));
+                            if (srcRow >= p.y() && srcRow <= p.y() + fp.height()) {
+                                throw new IllegalStateException(def.id + ": row " + srcRow + " of " + net.from()
+                                        + " blocked by " + p.id());
+                            }
+                        }
+                    }
+                }
+            }
+            plans.add(new Plan(net, src, cs, srcRow, routes, straight, lane, new HashMap<>(rows), feedEnd));
+        }
+        // horizontal presence per channel and row: net -> LEFT / RIGHT flags
+        final var left = new HashMap<Integer, Map<Integer, Set<Integer>>>(); // channel -> row -> nets
+        final var right = new HashMap<Integer, Map<Integer, Set<Integer>>>();
+        for (var n = 0; n < plans.size(); n++) {
+            final var plan = plans.get(n);
+            if (plan.straight()) {
+                add(left, plan.srcCol(), plan.srcRow(), n);
+                add(right, plan.srcCol(), plan.srcRow(), n);
+                continue;
+            }
+            // the source row runs from the source pad through every channel up to the last one that has it
+            final var lastWithSrcRow = plan.rows().entrySet().stream().filter(e -> e.getValue().contains(
+                    plan.srcRow())).mapToInt(Map.Entry::getKey).max().orElse(plan.srcCol());
+            for (var c = plan.srcCol(); c <= lastWithSrcRow; c++) {
+                add(left, c, plan.srcRow(), n);
+                if (c < lastWithSrcRow) {
+                    add(right, c, plan.srcRow(), n);
+                }
+            }
+            for (final var r : plan.routes()) {
+                add(right, r.channel(), r.row(), n);
+            }
+        }
+        // track order per channel
+        final var tracks = new HashMap<Integer, List<Integer>>(); // channel -> nets in track order
+        for (var c = 0; c < columns; c++) {
+            final var users = new TreeSet<Integer>();
+            for (var n = 0; n < plans.size(); n++) {
+                if (plans.get(n).rows().containsKey(c)) {
+                    users.add(n);
+                }
+            }
+            final var before = new HashMap<Integer, Set<Integer>>();
+            users.forEach(u -> before.put(u, new HashSet<>()));
+            final var rowsInChannel = new TreeSet<Integer>();
+            rowsInChannel.addAll(left.getOrDefault(c, Map.of()).keySet());
+            rowsInChannel.addAll(right.getOrDefault(c, Map.of()).keySet());
+            for (final var row : rowsInChannel) {
+                final var ls = left.getOrDefault(c, Map.of()).getOrDefault(row, Set.of());
+                final var rs = right.getOrDefault(c, Map.of()).getOrDefault(row, Set.of());
+                final var all = new HashSet<Integer>(ls);
+                all.addAll(rs);
+                if (all.size() < 2) {
+                    continue;
+                }
+                for (final var a : all) {
+                    for (final var b : all) {
+                        if (a.equals(b)) {
+                            continue;
+                        }
+                        final var aPass = ls.contains(a) && rs.contains(a);
+                        final var bPass = ls.contains(b) && rs.contains(b);
+                        if (aPass || bPass || ls.contains(a) == ls.contains(b)) {
+                            throw new IllegalStateException(def.id + ": channel " + c + " row " + row + ": "
+                                    + plans.get(a).net().from() + " and " + plans.get(b).net().from());
+                        }
+                        if (ls.contains(a)) {
+                            if (!users.contains(a) || !users.contains(b)) {
+                                throw new IllegalStateException(def.id + ": channel " + c + " row " + row
+                                        + " needs tracks: " + plans.get(a).net().from() + " / "
+                                        + plans.get(b).net().from());
+                            }
+                            before.get(b).add(a); // a left of b
+                        }
+                    }
+                }
+            }
+            final var channel = c;
+            // topological order, ties by the smallest row
+            final var order = new ArrayList<Integer>();
+            final var remaining = new TreeSet<Integer>(Comparator.comparingInt((Integer u) -> plans.get(u).rows()
+                    .get(channel).first()).thenComparingInt(u -> u));
+            remaining.addAll(users);
+            while (!remaining.isEmpty()) {
+                final var next = remaining.stream().filter(u -> order.containsAll(before.get(u))).findFirst();
+                if (next.isEmpty()) {
+                    throw new IllegalStateException(def.id + ": cycle in channel " + c);
+                }
+                order.add(next.get());
+                remaining.remove(next.get());
+            }
+            // fewer crossings: swap neighbours while it helps and the constraints allow it
+            final var leftRows = new HashMap<Integer, Set<Integer>>();
+            final var rightRows = new HashMap<Integer, Set<Integer>>();
+            left.getOrDefault(c, Map.of()).forEach((row, ns) -> ns.forEach(n -> leftRows.computeIfAbsent(n, _ -> new HashSet<>()).add(row)));
+            right.getOrDefault(c, Map.of()).forEach((row, ns) -> ns.forEach(n -> rightRows.computeIfAbsent(n, _ -> new HashSet<>()).add(row)));
+            final java.util.function.ToIntFunction<List<Integer>> total = o -> {
+                var sum = 0;
+                for (var i = 0; i < o.size(); i++) {
+                    for (var k = i + 1; k < o.size(); k++) {
+                        final int a = o.get(i);
+                        final int b = o.get(k);
+                        sum += crossings(plans.get(a).rows().get(channel), plans.get(b).rows().get(channel),
+                                leftRows.getOrDefault(b, Set.of()), rightRows.getOrDefault(a, Set.of()));
+                    }
+                }
+                return sum;
+            };
+            final java.util.function.Predicate<List<Integer>> allowed = o -> {
+                for (var i = 0; i < o.size(); i++) {
+                    if (!o.subList(0, i).containsAll(before.get(o.get(i)))) {
+                        return false;
+                    }
+                }
+                return true;
+            };
+            var best = total.applyAsInt(order);
+            var improved = true;
+            while (improved && best > 0) {
+                improved = false;
+                for (var from = 0; from < order.size() && !improved; from++) {
+                    for (var to = 0; to < order.size() && !improved; to++) {
+                        final var candidate = new ArrayList<>(order);
+                        candidate.add(to, candidate.remove(from));
+                        if (allowed.test(candidate) && total.applyAsInt(candidate) < best) {
+                            order.clear();
+                            order.addAll(candidate);
+                            best = total.applyAsInt(order);
+                            improved = true;
+                        }
+                    }
+                }
+            }
+            tracks.put(c, order);
+        }
+        // column positions
+        final var colX = new int[columns];
+        for (var c = 0; c + 1 < columns; c++) {
+            final var n = tracks.getOrDefault(c, List.of()).size();
+            colX[c + 1] = colX[c] + colWidth[c] + 2 + n + 1;
+        }
+        final java.util.function.BiFunction<Integer, Integer, Integer> trackX = (c, n) -> colX[c] + colWidth[c] + 2
+                + tracks.get(c).indexOf(n);
+        // geometry per net: segments
+        final var components = new ArrayList<Component>();
+        for (final var p : def.parts) {
+            components.add(p.component(colX[p.col()]));
+        }
+        final var junctions = new ArrayList<Junction>();
+        final var wires = new ArrayList<Wire>();
+        for (var n = 0; n < plans.size(); n++) {
+            final var plan = plans.get(n);
+            final var srcPad = padPoint(plan.src(), colX);
+            final var terminals = new HashMap<P, String>();
+            terminals.put(srcPad, plan.net().from());
+            for (final var r : plan.routes()) {
+                terminals.put(padPoint(r.pad(), colX), r.pad().part().id() + "." + r.pad().pad().pin());
+            }
+            final var edges = new HashSet<List<P>>();
+            if (plan.straight()) {
+                edge(edges, srcPad, padPoint(plan.routes().getFirst().pad(), colX));
+            } else {
+                // source row
+                final var onSrcRow = new TreeSet<Integer>();
+                onSrcRow.add(srcPad.x());
+                for (final var e : plan.rows().entrySet()) {
+                    if (e.getValue().contains(plan.srcRow())) {
+                        onSrcRow.add(trackX.apply(e.getKey(), n));
+                    }
+                }
+                line(edges, onSrcRow, plan.srcRow(), true);
+                // buses
+                for (final var e : plan.rows().entrySet()) {
+                    final var x = trackX.apply(e.getKey(), n);
+                    line(edges, e.getValue(), x, false);
+                }
+                // sinks
+                for (final var r : plan.routes()) {
+                    edge(edges, new P(trackX.apply(r.channel(), n), r.row()), padPoint(r.pad(), colX));
+                }
+                // lane
+                if (plan.lane() >= 0) {
+                    final var onLane = new TreeSet<Integer>();
+                    for (final var e : plan.rows().entrySet()) {
+                        if (e.getValue().contains(plan.lane())) {
+                            onLane.add(trackX.apply(e.getKey(), n));
+                        }
+                    }
+                    line(edges, onLane, plan.lane(), true);
+                }
+            }
+            toWires(def.id, edges, terminals, junctions, wires);
+        }
+        return new Circuit(def.id, def.name, components, junctions, wires);
+    }
+
+    /// Counts the crossings of two tracks in a channel, `a` left of `b`: the rows that reach `b` from the left cross
+    /// the vertical of `a`, the rows that leave `a` to the right cross the vertical of `b`.
+    static int crossings(final SortedSet<Integer> spanA, final SortedSet<Integer> spanB, final Set<Integer> leftOfB,
+            final Set<Integer> rightOfA) {
+        var count = 0;
+        for (final var r : leftOfB) {
+            if (r > spanA.first() && r < spanA.last()) {
+                count++;
+            }
+        }
+        for (final var r : rightOfA) {
+            if (r > spanB.first() && r < spanB.last()) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    static void add(final Map<Integer, Map<Integer, Set<Integer>>> map, final int c, final int row, final int n) {
+        map.computeIfAbsent(c, _ -> new HashMap<>()).computeIfAbsent(row, _ -> new HashSet<>()).add(n);
+    }
+
+    static void line(final Set<List<P>> edges, final SortedSet<Integer> coords, final int fixed,
+            final boolean horizontal) {
+        Integer previous = null;
+        for (final var c : coords) {
+            if (previous != null) {
+                edge(edges, horizontal ? new P(previous, fixed) : new P(fixed, previous),
+                        horizontal ? new P(c, fixed) : new P(fixed, c));
+            }
+            previous = c;
+        }
+    }
+
+    static void edge(final Set<List<P>> edges, final P a, final P b) {
+        if (!a.equals(b)) {
+            edges.add(a.x() < b.x() || a.x() == b.x() && a.y() < b.y() ? List.of(a, b) : List.of(b, a));
+        }
+    }
+
+    static P padPoint(final Pad pad, final int[] colX) {
+        return new P(colX[pad.part().col()] + pad.pad().x(), pad.part().y() + pad.pad().y());
+    }
+
+    static Pad pad(final Map<String, Part> byId, final String end) {
+        final var dot = end.indexOf('.');
+        final var part = byId.get(end.substring(0, dot));
+        if (part == null) {
+            throw new IllegalArgumentException("No part " + end);
+        }
+        final var pin = end.substring(dot + 1);
+        final var fp = footprint(part.component(0));
+        return new Pad(part, fp.pad(pin).orElseThrow(() -> new IllegalArgumentException("No pin " + end)));
+    }
+
+    /// Splits the edges of a net into wires between pads and junctions.
+    static void toWires(final String id, final Set<List<P>> edges, final Map<P, String> terminals,
+            final List<Junction> junctions, final List<Wire> wires) {
+        final var adjacent = new HashMap<P, List<P>>();
+        for (final var e : edges) {
+            adjacent.computeIfAbsent(e.get(0), _ -> new ArrayList<>()).add(e.get(1));
+            adjacent.computeIfAbsent(e.get(1), _ -> new ArrayList<>()).add(e.get(0));
+        }
+        final var names = new HashMap<P, String>(terminals);
+        for (final var e : adjacent.entrySet()) {
+            if (!names.containsKey(e.getKey()) && e.getValue().size() >= 3) {
+                final var jid = "j" + (junctions.size() + 1);
+                junctions.add(new Junction(jid, e.getKey().x(), e.getKey().y()));
+                names.put(e.getKey(), jid);
+            }
+            if (!names.containsKey(e.getKey()) && e.getValue().size() == 1) {
+                throw new IllegalStateException(id + ": dangling end at " + e.getKey());
+            }
+        }
+        final var used = new HashSet<List<P>>();
+        // walk from terminals in a stable order: source first
+        final var starts = new ArrayList<P>(names.keySet());
+        starts.sort(Comparator.comparingInt(P::x).thenComparingInt(P::y));
+        for (final var start : starts) {
+            for (final var first : adjacent.getOrDefault(start, List.of())) {
+                if (used.contains(key(start, first))) {
+                    continue;
+                }
+                final var corners = new ArrayList<P>();
+                var previous = start;
+                var current = first;
+                used.add(key(previous, current));
+                while (!names.containsKey(current)) {
+                    final var p = previous;
+                    final var next = adjacent.get(current).stream().filter(q -> !q.equals(p)).findFirst()
+                            .orElseThrow();
+                    // a point on a straight line is no corner
+                    if (!(previous.x() == next.x() || previous.y() == next.y())) {
+                        corners.add(current);
+                    }
+                    previous = current;
+                    current = next;
+                    used.add(key(previous, current));
+                }
+                wires.add(new Wire(Endpoint.parse(names.get(start)), Endpoint.parse(names.get(current)),
+                        corners.stream().map(c -> new Point(c.x(), c.y())).toList()));
+            }
+        }
+    }
+
+    static List<P> key(final P a, final P b) {
+        return a.x() < b.x() || a.x() == b.x() && a.y() < b.y() ? List.of(a, b) : List.of(b, a);
+    }
+
+    // ---- circuits ----
+
+    static List<Def> library() {
+        final var all = new ArrayList<Def>();
+        all.add(new Def("half-adder", "Half adder")
+                .in("a", "A", 0, 0).in("b", "B", 0, 4)
+                .part("u1", "xor", 1, 0).part("u2", "and", 1, 6)
+                .out("s", "S", 2, 1).out("c", "C", 2, 7)
+                .net("a.Y", "u1.A", "u2.A").net("b.Y", "u1.B", "u2.B").net("u1.Y", "s.A").net("u2.Y", "c.A"));
+        all.add(new Def("full-adder", "Full adder")
+                .in("a", "A", 0, 0).in("b", "B", 0, 4)
+                .part("x1", "lib:half-adder", 1, 0).in("ci", "Ci", 1, 8)
+                .part("x2", "lib:half-adder", 2, 4)
+                .part("u1", "or", 3, 6).out("s", "S", 3, 2)
+                .out("co", "Co", 4, 7)
+                .net("a.Y", "x1.A").net("b.Y", "x1.B").net("x1.S", "x2.A").net("ci.Y", "x2.B")
+                .net("x2.S", "s.A").net("x2.C", "u1.A").net("x1.C", "u1.B").net("u1.Y", "co.A"));
+        final var adder = new Def("adder-4bit", "4-bit adder");
+        for (var k = 0; k < 4; k++) {
+            adder.in("a" + k, "A" + k, 0, 3 * k);
+            adder.in("b" + k, "B" + k, 0, 12 + 3 * k);
+            adder.part("x" + (k + 1), "lib:full-adder", 1, 8 * k);
+            adder.out("s" + k, "S" + k, 2, 8 * k + 1);
+            adder.net("a" + k + ".Y", "x" + (k + 1) + ".A");
+            adder.net("b" + k + ".Y", "x" + (k + 1) + ".B");
+            adder.net("x" + (k + 1) + ".S", "s" + k + ".A");
+            if (k < 3) {
+                adder.net("x" + (k + 1) + ".Co", "~x" + (k + 2) + ".Ci");
+            }
+        }
+        adder.in("ci", "Ci", 0, 27).out("co", "Co", 2, 28).net("ci.Y", "x1.Ci").net("x4.Co", "co.A");
+        all.add(adder);
+        all.add(new Def("mux-2", "2-to-1 multiplexer")
+                .in("s", "S", 0, 12)
+                .in("a", "A", 1, 0).in("b", "B", 1, 6).part("u1", "not", 1, 14)
+                .part("u2", "and", 2, 0).part("u3", "and", 2, 6)
+                .part("u4", "or", 3, 3)
+                .out("y", "Y", 4, 4)
+                .net("s.Y", "u1.A", "u3.B").net("a.Y", "u2.A").net("b.Y", "u3.A").net("u1.Y", "u2.B")
+                .net("u2.Y", "u4.A").net("u3.Y", "u4.B").net("u4.Y", "y.A"));
+        all.add(new Def("decoder-2to4", "2-to-4 decoder")
+                .in("a0", "A0", 0, 0).in("a1", "A1", 0, 4)
+                .part("u1", "not", 1, 8).part("u2", "not", 1, 14)
+                .part("u3", "and", 2, 0).part("u4", "and", 2, 6).part("u5", "and", 2, 12).part("u6", "and", 2, 18)
+                .out("y0", "Y0", 3, 1).out("y1", "Y1", 3, 7).out("y2", "Y2", 3, 13).out("y3", "Y3", 3, 19)
+                .net("a0.Y", "u1.A", "u4.B", "u6.B").net("a1.Y", "u2.A", "u5.A", "u6.A")
+                .net("u1.Y", "u3.B", "u5.B").net("u2.Y", "u3.A", "u4.A")
+                .net("u3.Y", "y0.A").net("u4.Y", "y1.A").net("u5.Y", "y2.A").net("u6.Y", "y3.A"));
+        all.add(new Def("rs-latch-nor", "RS latch (NOR)")
+                .in("s", "S", 0, 0).in("r", "R", 0, 4)
+                .part("u1", "nor", 1, 0).part("u2", "nor", 1, 8)
+                .out("q", "Q", 2, 1).out("nq", "nQ", 2, 9)
+                .net("r.Y", "u1.B").net("s.Y", "u2.A").net("u1.Y", "q.A", "~u2.B").net("u2.Y", "nq.A", "~u1.A"));
+        all.add(new Def("rs-latch-nand", "RS latch (NAND)")
+                .in("ns", "nS", 0, 0).in("nr", "nR", 0, 10)
+                .part("u1", "nand", 1, 0).part("u2", "nand", 1, 8)
+                .out("q", "Q", 2, 1).out("nq", "nQ", 2, 9)
+                .net("ns.Y", "u1.A").net("nr.Y", "u2.B").net("u1.Y", "q.A", "~u2.A")
+                .net("u2.Y", "nq.A", "~u1.B"));
+        all.add(new Def("d-latch", "D latch")
+                .in("d", "D", 0, 0).in("e", "E", 0, 4)
+                .part("u1", "not", 1, 8)
+                .part("u2", "nand", 2, 0).part("u3", "nand", 2, 8)
+                .part("u4", "nand", 3, 0).part("u5", "nand", 3, 8)
+                .out("q", "Q", 4, 1).out("nq", "nQ", 4, 9)
+                .net("d.Y", "u1.A", "u2.A").net("e.Y", "u2.B", "u3.B").net("u1.Y", "u3.A")
+                .net("u2.Y", "u4.A").net("u3.Y", "u5.B")
+                .net("u4.Y", "q.A", "~u5.A").net("u5.Y", "nq.A", "~u4.B"));
+        all.add(new Def("d-flipflop", "D flip-flop")
+                .in("d", "D", 0, 0).in("c", "C", 0, 4).in("r", "R", 0, 8)
+                .part("u1", "not", 1, 12).part("u2", "not", 1, 18).part("u3", "not", 1, 24)
+                .part("u4", "nand", 2, 0, "inputs", "3").part("u5", "nand", 2, 8)
+                .part("u6", "nand", 3, 0).part("u7", "nand", 3, 8, "inputs", "3")
+                .part("u8", "nand", 4, 0, "inputs", "3").part("u9", "nand", 4, 8)
+                .part("u10", "nand", 5, 0).part("u11", "nand", 5, 8, "inputs", "3")
+                .out("q", "Q", 6, 1).out("nq", "nQ", 6, 10)
+                .net("d.Y", "u1.A", "u4.A").net("c.Y", "u2.A", "~u8.B", "~u9.B").net("r.Y", "u3.A")
+                .net("u1.Y", "u5.A").net("u2.Y", "u4.B", "u5.B").net("u3.Y", "u4.C", "u7.C", "u8.C", "u11.C")
+                .net("u4.Y", "u6.A").net("u5.Y", "u7.B")
+                .net("u6.Y", "u8.A", "~u7.A").net("u7.Y", "u9.A", "~u6.B")
+                .net("u8.Y", "u10.A").net("u9.Y", "u11.B")
+                .net("u10.Y", "q.A", "~u11.A").net("u11.Y", "nq.A", "~u10.B"));
+        all.add(new Def("t-flipflop", "T flip-flop")
+                .in("t", "T", 0, 0).in("c", "C", 0, 4).in("r", "R", 0, 12)
+                .part("u1", "xor", 1, 0).part("u2", "not", 1, 6)
+                .part("x1", "lib:d-flipflop", 2, 0)
+                .out("q", "Q", 3, 1).out("nq", "nQ", 3, 5)
+                .net("t.Y", "u1.A").net("c.Y", "u2.A").net("r.Y", "x1.R").net("u1.Y", "x1.D").net("u2.Y", "x1.C")
+                .net("x1.Q", "q.A", "~u1.B").net("x1.nQ", "nq.A"));
+        final var counter = new Def("counter-4bit", "4-bit counter")
+                .in("c", "C", 0, 0).in("r", "R", 0, 8).part("k1", "constant", 0, 12, "value", "1");
+        for (var k = 0; k < 4; k++) {
+            counter.part("x" + (k + 1), "lib:t-flipflop", k + 1, 0);
+            counter.out("q" + k, "Q" + k, k + 2, 16 + 3 * k);
+            counter.net("x" + (k + 1) + ".Q", k < 3 ? new String[] {"q" + k + ".A", "x" + (k + 2) + ".C"}
+                    : new String[] {"q" + k + ".A"});
+        }
+        counter.net("c.Y", "x1.C").net("r.Y", "x1.R", "x2.R", "x3.R", "x4.R")
+                .net("k1.Y", "x1.T", "x2.T", "x3.T", "x4.T");
+        all.add(counter);
+        all.add(new Def("decade-counter", "Decade counter")
+                .in("c", "C", 0, 2).in("r", "R", 0, 10)
+                .part("u2", "or", 1, 10)
+                .part("x1", "lib:counter-4bit", 2, 0)
+                .part("u1", "and", 3, 10)
+                .out("q0", "Q0", 4, 0).out("q1", "Q1", 4, 3).out("q2", "Q2", 4, 6).out("q3", "Q3", 4, 9)
+                .net("c.Y", "x1.C").net("r.Y", "u2.A").net("u2.Y", "x1.R")
+                .net("x1.Q0", "q0.A").net("x1.Q1", "q1.A", "u1.A").net("x1.Q2", "q2.A")
+                .net("x1.Q3", "q3.A", "u1.B").net("u1.Y", "~u2.B"));
+        final var bcd = new Def("bcd-to-7seg", "BCD to 7-segment decoder")
+                .in("a", "A", 0, 0).in("b", "B", 0, 4).in("c", "C", 0, 8).in("d", "D", 0, 12)
+                .part("na", "not", 1, 16).part("nb", "not", 1, 22).part("nc", "not", 1, 28)
+                .part("p1", "and", 2, 32).part("p2", "and", 2, 38).part("p3", "and", 2, 44).part("p4", "and", 2, 50)
+                .part("p5", "and", 2, 56).part("p6", "and", 2, 62).part("p7", "and", 2, 68, "inputs", "3")
+                .part("p8", "and", 2, 76).part("p9", "and", 2, 82).part("o1", "or", 2, 88)
+                .part("sa", "or", 3, 0, "inputs", "4").part("sb", "or", 3, 14, "inputs", "3")
+                .part("sc", "or", 3, 22, "inputs", "3").part("se", "or", 3, 30)
+                .part("sf", "or", 3, 36, "inputs", "4").part("sg", "or", 3, 46, "inputs", "4")
+                .part("v", "nand", 3, 56)
+                .part("sd", "or", 4, 62, "inputs", "4")
+                .part("ba", "and", 5, 3).part("bb", "and", 5, 16).part("bc", "and", 5, 24).part("be", "and", 5, 31)
+                .part("bf", "and", 5, 39).part("bg", "and", 5, 49).part("bd", "and", 5, 65)
+                .out("oa", "a", 6, 4).out("ob", "b", 6, 17).out("oc", "c", 6, 25).out("od", "d", 6, 28)
+                .out("oe", "e", 6, 32).out("of", "f", 6, 40).out("og", "g", 6, 50)
+                .net("a.Y", "na.A", "p1.B", "p4.B", "p7.C", "sc.C")
+                .net("b.Y", "nb.A", "p4.A", "p5.A", "p6.B", "o1.A", "sa.B")
+                .net("c.Y", "nc.A", "p1.A", "p7.A", "p8.A", "p9.A", "o1.B", "sc.A")
+                .net("d.Y", "sa.A", "sf.A", "sg.A", "v.A", "sd.A")
+                .net("na.Y", "p2.B", "p3.B", "p5.B", "p9.B")
+                .net("nb.Y", "p3.A", "p7.B", "p8.B", "sc.B")
+                .net("nc.Y", "p2.A", "p6.A", "sb.A")
+                .net("p1.Y", "sa.C").net("p2.Y", "sa.D", "se.A").net("p3.Y", "sb.B", "sf.D").net("p4.Y", "sb.C")
+                .net("p5.Y", "se.B", "sg.D").net("p6.Y", "sg.B", "sd.B").net("p7.Y", "sd.C")
+                .net("p8.Y", "sf.B", "sg.C").net("p9.Y", "sf.C").net("o1.Y", "v.B")
+                .net("sa.Y", "ba.A").net("sb.Y", "bb.A").net("sc.Y", "bc.A").net("se.Y", "sd.D", "be.A")
+                .net("sf.Y", "bf.A").net("sg.Y", "bg.A").net("sd.Y", "bd.A")
+                .net("v.Y", "ba.B", "bb.B", "bc.B", "bd.B", "be.B", "bf.B", "bg.B")
+                .net("ba.Y", "oa.A").net("bb.Y", "ob.A").net("bc.Y", "oc.A").net("bd.Y", "od.A")
+                .net("be.Y", "oe.A").net("bf.Y", "of.A").net("bg.Y", "og.A");
+        all.add(bcd);
+        return all;
+    }
+
+    static List<Def> examples() {
+        final var all = new ArrayList<Def>();
+        all.add(new Def("counter-with-display", "Counter with display")
+                .part("y1", "clock", 0, 4, "frequency", "2").part("k1", "constant", 0, 10)
+                .part("x1", "lib:decade-counter", 1, 3)
+                .part("x2", "lib:bcd-to-7seg", 2, 0).part("k2", "constant", 2, 16)
+                .part("ds1", "seven-segment", 3, 3)
+                .net("y1.Y", "x1.C").net("k1.Y", "x1.R")
+                .net("x1.Q0", "x2.A").net("x1.Q1", "x2.B").net("x1.Q2", "x2.C").net("x1.Q3", "x2.D")
+                .net("x2.a", "ds1.a").net("x2.b", "ds1.b").net("x2.c", "ds1.c").net("x2.d", "ds1.d")
+                .net("x2.e", "ds1.e").net("x2.f", "ds1.f").net("x2.g", "ds1.g").net("k2.Y", "ds1.dp"));
+        all.add(new Def("nor-latch", "NOR latch")
+                .part("t1", "note", 0, 0, "text", "Reset").part("sw1", "switch", 0, 3)
+                .part("t2", "note", 0, 8, "text", "Set").part("sw2", "switch", 0, 11)
+                .part("u1", "nor", 1, 3).part("u2", "nor", 1, 9)
+                .part("d1", "led", 2, 4).part("d2", "led", 2, 10, "color", "green")
+                .net("sw1.Y", "u1.A").net("sw2.Y", "u2.B")
+                .net("u1.Y", "d1.A", "~u2.A").net("u2.Y", "d2.A", "~u1.B"));
+        final var adder = new Def("adder-with-switches", "4-bit adder with switches and LEDs");
+        final String[] inputs = {"A0", "A1", "A2", "A3", "B0", "B1", "B2", "B3"};
+        for (var i = 0; i < 8; i++) {
+            adder.part("sw" + (i + 1), "switch", 0, 3 * i);
+            adder.net("sw" + (i + 1) + ".Y", "x1." + inputs[i]);
+        }
+        adder.part("k1", "constant", 0, 24).net("k1.Y", "x1.Ci");
+        adder.part("x1", "lib:adder-4bit", 1, 0);
+        final String[] outputs = {"S0", "S1", "S2", "S3", "Co"};
+        for (var i = 0; i < 5; i++) {
+            adder.part("d" + (i + 1), "led", 2, 2 + 3 * i, "color", i < 4 ? "red" : "yellow");
+            adder.net("x1." + outputs[i], "d" + (i + 1) + ".A");
+        }
+        all.add(adder);
+        return all;
+    }
+
+    /// Writes the files.
+    ///
+    /// @param args not used
+    /// @throws Exception if a file cannot be written or a layout does not work out
+    public static void main(final String[] args) throws Exception {
+        final var libDir = LIBRARY_DIRECTORY;
+        final var exampleDir = EXAMPLE_DIRECTORY;
+        for (final var def : library()) {
+            final var circuit = layout(def);
+            LIBRARY.put("lib:" + def.id, circuit);
+            write(libDir.resolve(def.id + ".nandscape"), new Project(def.id, List.of(circuit)));
+            System.out.println("library " + def.id + ": " + circuit.components().size() + " components, "
+                    + circuit.wires().size() + " wires");
+        }
+        for (final var def : examples()) {
+            final var circuit = layout(def);
+            final var main = new Circuit("main", circuit.name(), circuit.components(), circuit.junctions(),
+                    circuit.wires());
+            write(exampleDir.resolve(def.id + ".nandscape"), new Project("main", List.of(main)));
+            System.out.println("example " + def.id);
+        }
+    }
+
+    static void write(final Path file, final Project project) throws Exception {
+        Files.createDirectories(file.getParent());
+        try (var out = new FileOutputStream(file.toFile())) {
+            new ProjectWriter().write(project, out);
+        }
+    }
+}

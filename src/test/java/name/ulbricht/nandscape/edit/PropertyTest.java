@@ -42,4 +42,21 @@ class PropertyTest {
         assertEquals(Optional.of(Property.FREQUENCY), Property.of("frequency"));
         assertEquals(Optional.empty(), Property.of("size"));
     }
+
+    @Test
+    void fieldsRefuseKeysThatCannotLeadToAValidValue() {
+        assertTrue(Property.DELAY.accepts(""));
+        assertTrue(Property.DELAY.accepts("120"));
+        assertFalse(Property.DELAY.accepts("12a"));
+        assertFalse(Property.DELAY.accepts("-1"));
+        assertFalse(Property.DELAY.accepts("12345"));
+        assertTrue(Property.FREQUENCY.accepts("2,5"));
+        assertTrue(Property.FREQUENCY.accepts("0."));
+        assertFalse(Property.FREQUENCY.accepts("2.5.1"));
+        assertFalse(Property.FREQUENCY.accepts("1e3"));
+        assertTrue(Property.NAME.accepts("Q0"));
+        assertFalse(Property.NAME.accepts("Q 0"));
+        assertFalse(Property.NAME.accepts("a.b"));
+        assertTrue(Property.TEXT.accepts("Any text. Really."));
+    }
 }

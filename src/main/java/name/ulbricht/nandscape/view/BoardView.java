@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Random;
 
 import javafx.animation.AnimationTimer;
 import javafx.css.CssMetaData;
@@ -13,6 +14,8 @@ import javafx.css.StyleablePropertyFactory;
 import javafx.geometry.VPos;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
+import javafx.scene.image.Image;
+import javafx.scene.image.WritableImage;
 import javafx.scene.input.DragEvent;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
@@ -23,6 +26,7 @@ import javafx.scene.input.TransferMode;
 import javafx.scene.layout.Region;
 import javafx.scene.paint.Color;
 import javafx.scene.paint.CycleMethod;
+import javafx.scene.paint.ImagePattern;
 import javafx.scene.paint.LinearGradient;
 import javafx.scene.paint.Paint;
 import javafx.scene.paint.RadialGradient;
@@ -32,6 +36,7 @@ import javafx.scene.shape.StrokeLineCap;
 import javafx.scene.shape.StrokeLineJoin;
 import javafx.scene.text.Font;
 import javafx.scene.text.FontWeight;
+import javafx.scene.text.Text;
 import javafx.scene.text.TextAlignment;
 
 import name.ulbricht.nandscape.Messages;
@@ -67,6 +72,17 @@ public final class BoardView extends Region {
     private static final double GLYPH_MARGIN = 0.5;
     private static final String GLYPH = "#glyph";
     private static final double MIN_GLYPH_FONT = 8;
+    /// The size of the tile of the board texture, in pixels.
+    private static final int TEXTURE_SIZE = 160;
+    /// How wide a thread of the glass weave is, in pixels.
+    private static final int THREAD_WIDTH = 4;
+    private static final Image MASK_TEXTURE = maskTexture();
+    private static final double CHIP_NAME_SIZE = 0.7;
+    private static final double MIN_CHIP_NAME_SIZE = 0.35;
+    /// How much of a chip's width the pin names on both sides take.
+    private static final double CHIP_NAME_MARGIN = 4.2;
+    private static final double LINE_SPACING = 1.15;
+    private static final double MEASURE_SCALE = 100;
     /// How often an oscillating net blinks, in nanoseconds per half period.
     private static final long BLINK = 250_000_000L;
     /// The square wave on the clock, as points relative to its corner.
@@ -425,6 +441,13 @@ public final class BoardView extends Region {
             g.setFill(this.boardColor.getValue());
             g.fillRect(0, 0, width, height);
             drawGrid(g, width, height);
+            // the glass weave under the mask, light falling from the upper left, darker edges
+            g.setFill(new ImagePattern(MASK_TEXTURE, 0, 0, TEXTURE_SIZE, TEXTURE_SIZE, false));
+            g.fillRect(0, 0, width, height);
+            g.setFill(new LinearGradient(0, 0, width, height, false, CycleMethod.NO_CYCLE,
+                    new Stop(0, Color.WHITE.deriveColor(0, 1, 1, 0.09)), new Stop(0.45, Color.TRANSPARENT),
+                    new Stop(1, Color.BLACK.deriveColor(0, 1, 1, 0.18))));
+            g.fillRect(0, 0, width, height);
             g.setFill(new RadialGradient(0, 0, width / 2, height * 0.45, Math.max(width, height) * 0.75, false,
                     CycleMethod.NO_CYCLE, new Stop(0.6, Color.TRANSPARENT),
                     new Stop(1, Color.BLACK.deriveColor(0, 1, 1, 0.28))));
@@ -699,6 +722,24 @@ public final class BoardView extends Region {
         return this.prefix.isEmpty() && this.viewModel.isSelected(id);
     }
 
+    /// Draws a tile of the glass weave that shows through the solder mask: faint diagonal threads and a fine grain.
+    private static Image maskTexture() {
+        final var random = new Random(1);
+        final var image = new WritableImage(TEXTURE_SIZE, TEXTURE_SIZE);
+        final var writer = image.getPixelWriter();
+        for (var x = 0; x < TEXTURE_SIZE; x++) {
+            for (var y = 0; y < TEXTURE_SIZE; y++) {
+                // the threads cross at right angles, at 45° to the edges; the offset keeps the operands positive
+                final var warp = (x + y) / THREAD_WIDTH % 2 == 0;
+                final var weft = (x - y + TEXTURE_SIZE) / THREAD_WIDTH % 2 == 0;
+                final var grain = random.nextDouble();
+                writer.setColor(x, y, warp == weft ? Color.WHITE.deriveColor(0, 1, 1, 0.018 + grain * 0.02)
+                        : Color.BLACK.deriveColor(0, 1, 1, 0.03 + grain * 0.03));
+            }
+        }
+        return image;
+    }
+
     private void drawGrid(final GraphicsContext g, final double width, final double height) {
         final var scale = scale();
         if (scale < 6) {
@@ -751,9 +792,22 @@ public final class BoardView extends Region {
             g.setLineWidth(0.28 * scale);
             tracePath(g, route);
         } else {
-            g.setStroke(this.lowColor.getValue());
-            g.setLineWidth(0.18 * scale);
+            // copper under the mask stands out a little: a shadow below, the trace, a light edge on top
+            g.save();
+            g.translate(0.04 * scale, 0.05 * scale);
+            g.setStroke(Color.BLACK.deriveColor(0, 1, 1, 0.35));
+            g.setLineWidth(0.22 * scale);
             tracePath(g, route);
+            g.restore();
+            g.setStroke(this.lowColor.getValue());
+            g.setLineWidth(0.2 * scale);
+            tracePath(g, route);
+            g.save();
+            g.translate(-0.02 * scale, -0.03 * scale);
+            g.setStroke(color(this.lowColor).deriveColor(0, 0.8, 1.35, 0.55));
+            g.setLineWidth(0.07 * scale);
+            tracePath(g, route);
+            g.restore();
         }
     }
 
@@ -860,13 +914,64 @@ public final class BoardView extends Region {
         g.fillArc(px(x + footprint.width() / 2.0) - 0.4 * scale, py(y) - 0.4 * scale, 0.8 * scale, 0.8 * scale,
                 180, 180, ArcType.CHORD);
         g.fillOval(px(x + 1.35) - 0.12 * scale, py(y + 0.35) - 0.12 * scale, 0.24 * scale, 0.24 * scale);
+        if (this.glyph) {
+            // a picture in the palette is too small for the markings
+            return;
+        }
         for (final var pad : footprint.pads()) {
             text(g, pad.pin(), x + (pad.output() ? footprint.width() - 1.3 : 1.3), y + pad.y(), 0.6,
                     this.markingColor, pad.output() ? TextAlignment.RIGHT : TextAlignment.LEFT, false);
         }
-        text(g, name, x + footprint.width() / 2.0, y + footprint.height() / 2.0, 0.7, this.markingColor,
-                TextAlignment.CENTER, true);
+        // the name goes between the pin names, broken into lines and made smaller if it is too long
+        final var fitted = fitName(name, footprint.width() - CHIP_NAME_MARGIN, footprint.height() - 1);
+        final var lineHeight = fitted.size() * LINE_SPACING;
+        for (var i = 0; i < fitted.lines().size(); i++) {
+            text(g, fitted.lines().get(i), x + footprint.width() / 2.0,
+                    y + (footprint.height() - lineHeight * fitted.lines().size()) / 2.0 + lineHeight * (i + 0.5),
+                    fitted.size(), this.markingColor, TextAlignment.CENTER, true);
+        }
         designator(g, component, x + 1, y - 0.15);
+    }
+
+    /// A name broken into lines that fit a width.
+    ///
+    /// @param lines the lines
+    /// @param size  the font size in grid units
+    private record FittedName(List<String> lines, double size) {
+    }
+
+    /// Breaks a name into lines at spaces and after hyphens and makes it smaller until it fits.
+    private FittedName fitName(final String name, final double width, final double height) {
+        // a part that ends with a hyphen is joined to the next one without a space
+        final var words = name.strip().split("\\s+|(?<=-)");
+        var size = CHIP_NAME_SIZE;
+        while (true) {
+            // measured at a hundred times the size, as tiny fonts are measured imprecisely
+            final var font = Font.font("System", FontWeight.BOLD, size * MEASURE_SCALE);
+            final var limit = width * MEASURE_SCALE;
+            final var lines = new ArrayList<String>();
+            var widest = 0.0;
+            for (final var word : words) {
+                final var joined = lines.isEmpty() ? word
+                        : lines.getLast() + (lines.getLast().endsWith("-") ? "" : " ") + word;
+                if (!lines.isEmpty() && textWidth(joined, font) <= limit) {
+                    lines.set(lines.size() - 1, joined);
+                } else {
+                    lines.add(word);
+                }
+                widest = Math.max(widest, textWidth(lines.getLast(), font));
+            }
+            if (size <= MIN_CHIP_NAME_SIZE || widest <= limit && lines.size() * size * LINE_SPACING <= height) {
+                return new FittedName(lines, size);
+            }
+            size = Math.max(MIN_CHIP_NAME_SIZE, size * 0.9);
+        }
+    }
+
+    private static double textWidth(final String text, final Font font) {
+        final var measured = new Text(text);
+        measured.setFont(font);
+        return measured.getLayoutBounds().getWidth();
     }
 
     private void drawSwitch(final GraphicsContext g, final Component component) {

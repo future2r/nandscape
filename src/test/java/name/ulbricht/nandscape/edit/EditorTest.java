@@ -172,14 +172,39 @@ class EditorTest {
         assertEquals(Outcome.INVALID, editor.setProperty("u1", "initial", "1"));
         assertEquals(Outcome.INVALID, editor.setProperty("nothing", "delay", "3"));
 
-        // four inputs make the gate 8 rows high: it would touch the switch
-        assertEquals(Outcome.OCCUPIED, editor.setProperty("u1", "inputs", "4"));
+        // three inputs make the gate 6 rows high, which still leaves room above the switch
         assertEquals(Outcome.DONE, editor.setProperty("u1", "inputs", "3"));
+        assertEquals(8, editor.circuit().component("sw1").orElseThrow().y());
         editor.connect(pin("sw1.Y"), List.of(), pin("u1.C"));
         assertEquals(2, editor.circuit().wires().size());
         // back to two inputs: the wire to C goes
         assertEquals(Outcome.DONE, editor.setProperty("u1", "inputs", "2"));
         assertEquals(1, editor.circuit().wires().size());
+    }
+
+    @Test
+    void aGrowingGateMovesEverythingBelowItDown() {
+        final var editor = empty();
+        editor.place("and", 0, 0);
+        editor.place("switch", 0, 6);
+        editor.place("led", 20, 1);
+        editor.place("led", 20, 10);
+        editor.connect(pin("u1.Y"), List.of(new Point(14, 2), new Point(14, 11)), pin("d2.A"));
+        editor.connect(pin("u1.Y"), List.of(), pin("d1.A"));
+
+        // four inputs make the gate 8 rows high: everything below row 4 moves down by 4 rows
+        assertEquals(Outcome.DONE, editor.setProperty("u1", "inputs", "4"));
+        final var circuit = editor.circuit();
+        assertEquals(10, circuit.component("sw1").orElseThrow().y());
+        assertEquals(14, circuit.component("d2").orElseThrow().y());
+        assertEquals(1, circuit.component("d1").orElseThrow().y());
+        final var corners = circuit.wires().stream().filter(w -> w.to().text().equals("d2.A")).findFirst()
+                .orElseThrow().points();
+        assertEquals(List.of(new Point(14, 2), new Point(14, 15)), corners);
+
+        // shrinking moves nothing back
+        assertEquals(Outcome.DONE, editor.setProperty("u1", "inputs", "2"));
+        assertEquals(10, editor.circuit().component("sw1").orElseThrow().y());
     }
 
     @Test

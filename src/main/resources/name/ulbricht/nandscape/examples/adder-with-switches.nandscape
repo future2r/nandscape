@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<nandscape version="1" main="main">
+    <circuit id="main" name="4-bit adder with switches and LEDs">
+        <component id="sw1" type="switch" x="0" y="0"/>
+        <component id="sw2" type="switch" x="0" y="3"/>
+        <component id="sw3" type="switch" x="0" y="6"/>
+        <component id="sw4" type="switch" x="0" y="9"/>
+        <component id="sw5" type="switch" x="0" y="12"/>
+        <component id="sw6" type="switch" x="0" y="15"/>
+        <component id="sw7" type="switch" x="0" y="18"/>
+        <component id="sw8" type="switch" x="0" y="21"/>
+        <component id="k1" type="constant" x="0" y="24"/>
+        <component id="x1" type="lib:adder-4bit" x="15" y="0"/>
+        <component id="d1" type="led" x="30" y="2">
+            <property name="color" value="red"/>
+        </component>
+        <component id="d2" type="led" x="30" y="5">
+            <property name="color" value="red"/>
+        </component>
+        <component id="d3" type="led" x="30" y="8">
+            <property name="color" value="red"/>
+        </component>
+        <component id="d4" type="led" x="30" y="11">
+            <property name="color" value="red"/>
+        </component>
+        <component id="d5" type="led" x="30" y="14">
+            <property name="color" value="yellow"/>
+        </component>
+        <wire from="sw1.Y" to="x1.A0"/>
+        <wire from="sw2.Y" to="x1.A1">
+            <point x="6" y="4"/>
+            <point x="6" y="3"/>
+        </wire>
+        <wire from="sw3.Y" to="x1.A2">
+            <point x="7" y="7"/>
+            <point x="7" y="5"/>
+        </wire>
+        <wire from="sw4.Y" to="x1.A3">
+            <point x="8" y="10"/>
+            <point x="8" y="7"/>
+        </wire>
+        <wire from="sw5.Y" to="x1.B0">
+            <point x="9" y="13"/>
+            <point x="9" y="9"/>
+        </wire>
+        <wire from="sw6.Y" to="x1.B1">
+            <point x="10" y="16"/>
+            <point x="10" y="11"/>
+        </wire>
+        <wire from="sw7.Y" to="x1.B2">
+            <point x="11" y="19"/>
+            <point x="11" y="13"/>
+        </wire>
+        <wire from="sw8.Y" to="x1.B3">
+            <point x="12" y="22"/>
+            <point x="12" y="15"/>
+        </wire>
+        <wire from="k1.Y" to="x1.Ci">
+            <point x="13" y="25"/>
+            <point x="13" y="17"/>
+        </wire>
+        <wire from="x1.S0" to="d1.A">
+            <point x="25" y="5"/>
+            <point x="25" y="3"/>
+        </wire>
+        <wire from="x1.S1" to="d2.A">
+            <point x="26" y="7"/>
+            <point x="26" y="6"/>
+        </wire>
+        <wire from="x1.S2" to="d3.A"/>
+        <wire from="x1.S3" to="d4.A">
+            <point x="27" y="11"/>
+            <point x="27" y="12"/>
+        </wire>
+        <wire from="x1.Co" to="d5.A">
+            <point x="28" y="13"/>
+            <point x="28" y="15"/>
+        </wire>
+    </circuit>
+</nandscape>

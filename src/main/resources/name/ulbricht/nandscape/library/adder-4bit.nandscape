@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<nandscape version="1" main="adder-4bit">
+    <circuit id="adder-4bit" name="4-bit adder">
+        <component id="a0" type="input-pin" x="0" y="0">
+            <property name="name" value="A0"/>
+        </component>
+        <component id="b0" type="input-pin" x="0" y="12">
+            <property name="name" value="B0"/>
+        </component>
+        <component id="x1" type="lib:full-adder" x="17" y="0"/>
+        <component id="s0" type="output-pin" x="32" y="1">
+            <property name="name" value="S0"/>
+        </component>
+        <component id="a1" type="input-pin" x="0" y="3">
+            <property name="name" value="A1"/>
+        </component>
+        <component id="b1" type="input-pin" x="0" y="15">
+            <property name="name" value="B1"/>
+        </component>
+        <component id="x2" type="lib:full-adder" x="17" y="8"/>
+        <component id="s1" type="output-pin" x="32" y="9">
+            <property name="name" value="S1"/>
+        </component>
+        <component id="a2" type="input-pin" x="0" y="6">
+            <property name="name" value="A2"/>
+        </component>
+        <component id="b2" type="input-pin" x="0" y="18">
+            <property name="name" value="B2"/>
+        </component>
+        <component id="x3" type="lib:full-adder" x="17" y="16"/>
+        <component id="s2" type="output-pin" x="32" y="17">
+            <property name="name" value="S2"/>
+        </component>
+        <component id="a3" type="input-pin" x="0" y="9">
+            <property name="name" value="A3"/>
+        </component>
+        <component id="b3" type="input-pin" x="0" y="21">
+            <property name="name" value="B3"/>
+        </component>
+        <component id="x4" type="lib:full-adder" x="17" y="24"/>
+        <component id="s3" type="output-pin" x="32" y="25">
+            <property name="name" value="S3"/>
+        </component>
+        <component id="ci" type="input-pin" x="0" y="27">
+            <property name="name" value="Ci"/>
+        </component>
+        <component id="co" type="output-pin" x="32" y="28">
+            <property name="name" value="Co"/>
+        </component>
+        <wire from="a0.Y" to="x1.A"/>
+        <wire from="b0.Y" to="x1.B">
+            <point x="8" y="13"/>
+            <point x="8" y="3"/>
+        </wire>
+        <wire from="x1.S" to="s0.A"/>
+        <wire from="x2.Ci" to="x1.Co">
+            <point x="13" y="13"/>
+            <point x="13" y="32"/>
+            <point x="29" y="32"/>
+            <point x="29" y="4"/>
+        </wire>
+        <wire from="a1.Y" to="x2.A">
+            <point x="11" y="4"/>
+            <point x="11" y="9"/>
+        </wire>
+        <wire from="b1.Y" to="x2.B">
+            <point x="12" y="16"/>
+            <point x="12" y="11"/>
+        </wire>
+        <wire from="x2.S" to="s1.A"/>
+        <wire from="x3.Ci" to="x2.Co">
+            <point x="14" y="21"/>
+            <point x="14" y="33"/>
+            <point x="28" y="33"/>
+            <point x="28" y="12"/>
+        </wire>
+        <wire from="a2.Y" to="x3.A">
+            <point x="10" y="7"/>
+            <point x="10" y="17"/>
+        </wire>
+        <wire from="b2.Y" to="x3.B"/>
+        <wire from="x3.S" to="s2.A"/>
+        <wire from="x4.Ci" to="x3.Co">
+            <point x="15" y="29"/>
+            <point x="15" y="34"/>
+            <point x="27" y="34"/>
+            <point x="27" y="20"/>
+        </wire>
+        <wire from="a3.Y" to="x4.A">
+            <point x="7" y="10"/>
+            <point x="7" y="25"/>
+        </wire>
+        <wire from="b3.Y" to="x4.B">
+            <point x="6" y="22"/>
+            <point x="6" y="27"/>
+        </wire>
+        <wire from="x4.S" to="s3.A"/>
+        <wire from="ci.Y" to="x1.Ci">
+            <point x="9" y="28"/>
+            <point x="9" y="5"/>
+        </wire>
+        <wire from="x4.Co" to="co.A">
+            <point x="30" y="28"/>
+            <point x="30" y="29"/>
+        </wire>
+    </circuit>
+</nandscape>

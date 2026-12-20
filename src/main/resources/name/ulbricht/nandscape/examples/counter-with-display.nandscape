@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<nandscape version="1" main="main">
+    <circuit id="main" name="Counter with display">
+        <component id="y1" type="clock" x="0" y="4">
+            <property name="frequency" value="2"/>
+        </component>
+        <component id="k1" type="constant" x="0" y="10"/>
+        <component id="x1" type="lib:decade-counter" x="9" y="3"/>
+        <component id="x2" type="lib:bcd-to-7seg" x="20" y="0"/>
+        <component id="k2" type="constant" x="20" y="16"/>
+        <component id="ds1" type="seven-segment" x="38" y="3"/>
+        <wire from="y1.Y" to="x1.C"/>
+        <wire from="k1.Y" to="x1.R">
+            <point x="7" y="11"/>
+            <point x="7" y="8"/>
+        </wire>
+        <wire from="x1.Q0" to="x2.A"/>
+        <wire from="x1.Q1" to="x2.B"/>
+        <wire from="x1.Q2" to="x2.C"/>
+        <wire from="x1.Q3" to="x2.D"/>
+        <wire from="x2.a" to="ds1.a">
+            <point x="32" y="1"/>
+            <point x="32" y="4"/>
+        </wire>
+        <wire from="x2.b" to="ds1.b">
+            <point x="31" y="3"/>
+            <point x="31" y="5"/>
+        </wire>
+        <wire from="x2.c" to="ds1.c">
+            <point x="30" y="5"/>
+            <point x="30" y="6"/>
+        </wire>
+        <wire from="x2.d" to="ds1.d"/>
+        <wire from="x2.e" to="ds1.e">
+            <point x="33" y="9"/>
+            <point x="33" y="8"/>
+        </wire>
+        <wire from="x2.f" to="ds1.f">
+            <point x="34" y="11"/>
+            <point x="34" y="9"/>
+        </wire>
+        <wire from="x2.g" to="ds1.g">
+            <point x="35" y="13"/>
+            <point x="35" y="10"/>
+        </wire>
+        <wire from="k2.Y" to="ds1.dp">
+            <point x="36" y="17"/>
+            <point x="36" y="11"/>
+        </wire>
+    </circuit>
+</nandscape>

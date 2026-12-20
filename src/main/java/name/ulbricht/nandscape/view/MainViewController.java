@@ -7,6 +7,7 @@ import java.util.Map;
 
 import javafx.application.ColorScheme;
 import javafx.application.Platform;
+import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
 import javafx.scene.Node;
 import javafx.scene.control.CheckBox;
@@ -19,6 +20,7 @@ import javafx.scene.control.RadioMenuItem;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
 import javafx.scene.control.TextField;
+import javafx.scene.control.TextFormatter;
 import javafx.scene.control.TitledPane;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.TreeCell;
@@ -38,9 +40,13 @@ import name.ulbricht.nandscape.edit.Property;
 import name.ulbricht.nandscape.settings.Appearance;
 import name.ulbricht.nandscape.settings.Settings;
 import name.ulbricht.nandscape.settings.WindowState;
+import name.ulbricht.nandscape.sim.Simulation;
 
 /// Connects the controls of the main window with the [MainViewModel]: it only binds and forwards.
 public final class MainViewController {
+
+    /// The numbers of inputs a gate can have.
+    private static final List<String> INPUT_COUNTS = List.of("2", "3", "4");
 
     @FXML
     private BorderPane rootPane;
@@ -82,7 +88,7 @@ public final class MainViewController {
     @FXML
     private VBox inputsRow;
     @FXML
-    private TextField inputsField;
+    private ChoiceBox<String> inputsChoice;
     @FXML
     private VBox delayRow;
     @FXML
@@ -111,6 +117,10 @@ public final class MainViewController {
     private VBox textRow;
     @FXML
     private TextField textField;
+    @FXML
+    private ChoiceBox<Long> speedChoice;
+    @FXML
+    private MenuItem seedMenuItem;
     @FXML
     private MenuItem extractMenuItem;
     @FXML
@@ -215,6 +225,19 @@ public final class MainViewController {
     }
 
     @FXML
+    private void handleExample(final ActionEvent event) {
+        if (event.getSource() instanceof final MenuItem item && item.getUserData() instanceof final String id) {
+            this.viewModel.openExample(id);
+            this.boardView.fit();
+        }
+    }
+
+    @FXML
+    private void handleCopyIntoProject() {
+        this.viewModel.board().copyIntoProject();
+    }
+
+    @FXML
     private void handleOpenInTab() {
         this.viewModel.openSelection();
     }
@@ -269,6 +292,16 @@ public final class MainViewController {
         this.viewModel.board().step();
     }
 
+    @FXML
+    private void handleSeed() {
+        this.viewModel.askSeed();
+    }
+
+    @FXML
+    private void handleRestart() {
+        this.viewModel.board().restart();
+    }
+
     /// Returns the circuit board.
     ///
     /// @return the board view
@@ -282,6 +315,23 @@ public final class MainViewController {
         this.board.getChildren().add(this.boardView);
         this.simulationLabel.textProperty().bind(model.simulationStatusProperty());
         model.runningProperty().subscribe(this.runButton::setSelected);
+        this.speedChoice.getItems().setAll(BoardViewModel.SPEEDS);
+        this.speedChoice.setConverter(new StringConverter<>() {
+            @Override
+            public String toString(final Long ticksPerSecond) {
+                return ticksPerSecond == null ? ""
+                        : ticksPerSecond == Simulation.TICKS_PER_SECOND ? Messages.format("speed.realTime")
+                        : Messages.format("speed.ticks", ticksPerSecond);
+            }
+
+            @Override
+            public Long fromString(final String text) {
+                throw new UnsupportedOperationException();
+            }
+        });
+        this.speedChoice.valueProperty().bindBidirectional(model.speedProperty());
+        this.seedMenuItem.textProperty().bind(model.seedProperty().map(seed -> Messages.format(
+                "menu.simulation.seed", seed)));
         // the content of a titled pane is not part of the scene graph before its skin exists, so lookupAll would not
         // find the items yet
         for (final var group : this.palette.getChildren()) {
@@ -507,21 +557,42 @@ public final class MainViewController {
         rows.forEach((property, row) -> {
             row.visibleProperty().bind(properties.availableProperty(property));
             row.managedProperty().bind(row.visibleProperty());
+            row.disableProperty().bind(properties.editableProperty().not());
         });
-        Map.of(Property.INPUTS, this.inputsField, Property.DELAY, this.delayField, Property.FREQUENCY,
+        Map.of(Property.DELAY, this.delayField, Property.FREQUENCY,
                 this.frequencyField, Property.NAME, this.nameField, Property.TEXT, this.textField)
                 .forEach((property, field) -> {
+                    // keys that cannot lead to a valid value are refused while typing
+                    field.setTextFormatter(new TextFormatter<String>(
+                            change -> property.accepts(change.getControlNewText()) ? change : null));
                     properties.valueProperty(property).subscribe(field::setText);
-                    field.setOnAction(_ -> properties.commit(property, field.getText()));
+                    // after a refused change the field shows the stored value again
+                    field.setOnAction(_ -> {
+                        properties.commit(property, field.getText());
+                        field.setText(properties.valueProperty(property).get());
+                    });
                     field.focusedProperty().subscribe(focused -> {
                         if (!focused) {
                             properties.commit(property, field.getText());
+                            field.setText(properties.valueProperty(property).get());
                         }
                     });
                 });
         Map.of(Property.INITIAL, this.initialCheck, Property.VALUE, this.valueCheck).forEach((property, check) -> {
             properties.valueProperty(property).subscribe(value -> check.setSelected("1".equals(value)));
-            check.setOnAction(_ -> properties.commit(property, check.isSelected() ? "1" : "0"));
+            check.setOnAction(_ -> {
+                properties.commit(property, check.isSelected() ? "1" : "0");
+                check.setSelected("1".equals(properties.valueProperty(property).get()));
+            });
+        });
+        this.inputsChoice.getItems().setAll(INPUT_COUNTS);
+        properties.valueProperty(Property.INPUTS).subscribe(inputs ->
+                this.inputsChoice.setValue(inputs.isEmpty() ? null : inputs));
+        this.inputsChoice.setOnAction(_ -> {
+            if (this.inputsChoice.getValue() != null) {
+                properties.commit(Property.INPUTS, this.inputsChoice.getValue());
+                this.inputsChoice.setValue(properties.valueProperty(Property.INPUTS).get());
+            }
         });
         this.colorChoice.getItems().setAll(Property.COLORS);
         this.colorChoice.setConverter(new StringConverter<>() {
@@ -540,6 +611,7 @@ public final class MainViewController {
         this.colorChoice.setOnAction(_ -> {
             if (this.colorChoice.getValue() != null) {
                 properties.commit(Property.COLOR, this.colorChoice.getValue());
+                this.colorChoice.setValue(properties.valueProperty(Property.COLOR).get());
             }
         });
     }

@@ -11,7 +11,10 @@ be drawn and simulated: drag components from the palette onto the board, drag fr
 start the simulation with F5 to operate switches and buttons with the mouse. Projects are saved as
 `.nandscape` files; undo, copy and paste and a properties panel help with editing. A selection can become a
 sub-circuit; a double-click opens its chip as a glass box that shows its inside while the simulation runs, and
-Ctrl+double-click opens it in a tab of its own. The built-in library follows.
+Ctrl+double-click opens it in a tab of its own. A built-in library adds adders, a multiplexer, a decoder, latches,
+flip-flops, counters and a 7-segment decoder; its circuits can be opened but not changed until they are copied into
+the project. The File menu opens examples such as a counter with a 7-segment display. In slow motion signals travel
+at as little as one tick per second, and the seed of the random power-up values can be set in the Simulation menu.
 
 ## Requirements
 

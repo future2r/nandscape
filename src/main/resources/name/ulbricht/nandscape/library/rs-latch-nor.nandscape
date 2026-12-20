@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<nandscape version="1" main="rs-latch-nor">
+    <circuit id="rs-latch-nor" name="RS latch (NOR)">
+        <component id="s" type="input-pin" x="0" y="0">
+            <property name="name" value="S"/>
+        </component>
+        <component id="r" type="input-pin" x="0" y="4">
+            <property name="name" value="R"/>
+        </component>
+        <component id="u1" type="nor" x="11" y="0"/>
+        <component id="u2" type="nor" x="11" y="8"/>
+        <component id="q" type="output-pin" x="22" y="1">
+            <property name="name" value="Q"/>
+        </component>
+        <component id="nq" type="output-pin" x="22" y="9">
+            <property name="name" value="nQ"/>
+        </component>
+        <junction id="j1" x="19" y="2"/>
+        <junction id="j2" x="20" y="10"/>
+        <wire from="r.Y" to="u1.B">
+            <point x="8" y="5"/>
+            <point x="8" y="3"/>
+        </wire>
+        <wire from="s.Y" to="u2.A">
+            <point x="6" y="1"/>
+            <point x="6" y="9"/>
+        </wire>
+        <wire from="u2.B" to="j1">
+            <point x="9" y="11"/>
+            <point x="9" y="14"/>
+            <point x="19" y="14"/>
+        </wire>
+        <wire from="u1.Y" to="j1"/>
+        <wire from="j1" to="q.A"/>
+        <wire from="u1.A" to="j2">
+            <point x="7" y="1"/>
+            <point x="7" y="15"/>
+            <point x="20" y="15"/>
+        </wire>
+        <wire from="u2.Y" to="j2"/>
+        <wire from="j2" to="nq.A"/>
+    </circuit>
+</nandscape>

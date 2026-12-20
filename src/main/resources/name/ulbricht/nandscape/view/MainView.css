@@ -3,10 +3,10 @@
  * The circuit board stays green in both schemes: it is the material, not the background.
  */
 .root {
-    -nandscape-pcb-board: #1c6b44;
-    -nandscape-pcb-board-deep: #13502f;
+    -nandscape-pcb-board: #143a27;
+    -nandscape-pcb-board-deep: #0d281b;
     -nandscape-pcb-silkscreen: #f1f0e8;
-    -nandscape-signal-low: #3f9867;
+    -nandscape-signal-low: #2f6b48;
     -nandscape-signal-high: #f3c24e;
     -nandscape-signal-unknown: #ff5f52;
     -nandscape-chip-body: #1b1c1f;

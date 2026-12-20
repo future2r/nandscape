@@ -217,6 +217,19 @@ class BoardViewModelTest {
         assertFalse(properties.availableProperty(Property.NAME).get());
     }
 
+    @Test
+    void theNumberOfInputsOfAGateCanBeChanged() {
+        final var properties = this.board.properties();
+        this.board.drop("and", 10, 10);
+        assertEquals("2", properties.valueProperty(Property.INPUTS).get());
+
+        properties.commit(Property.INPUTS, "3");
+        assertEquals("3", properties.valueProperty(Property.INPUTS).get());
+        final var gate = this.board.editor().circuit().component("u1").orElseThrow();
+        assertEquals(Optional.of("3"), gate.property("inputs"));
+        assertEquals(6, this.board.editor().footprint(gate).height());
+    }
+
     private Logic q() {
         return this.board.value(Endpoint.parse("d1.A"));
     }

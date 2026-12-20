@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<nandscape version="1" main="decade-counter">
+    <circuit id="decade-counter" name="Decade counter">
+        <component id="c" type="input-pin" x="0" y="2">
+            <property name="name" value="C"/>
+        </component>
+        <component id="r" type="input-pin" x="0" y="10">
+            <property name="name" value="R"/>
+        </component>
+        <component id="u2" type="or" x="8" y="10"/>
+        <component id="x1" type="lib:counter-4bit" x="19" y="0"/>
+        <component id="u1" type="and" x="32" y="10"/>
+        <component id="q0" type="output-pin" x="46" y="0">
+            <property name="name" value="Q0"/>
+        </component>
+        <component id="q1" type="output-pin" x="46" y="3">
+            <property name="name" value="Q1"/>
+        </component>
+        <component id="q2" type="output-pin" x="46" y="6">
+            <property name="name" value="Q2"/>
+        </component>
+        <component id="q3" type="output-pin" x="46" y="9">
+            <property name="name" value="Q3"/>
+        </component>
+        <junction id="j1" x="30" y="3"/>
+        <junction id="j2" x="29" y="7"/>
+        <wire from="c.Y" to="x1.C"/>
+        <wire from="r.Y" to="u2.A"/>
+        <wire from="u2.Y" to="x1.R">
+            <point x="17" y="12"/>
+            <point x="17" y="5"/>
+        </wire>
+        <wire from="x1.Q0" to="q0.A"/>
+        <wire from="x1.Q1" to="j1"/>
+        <wire from="j1" to="q1.A">
+            <point x="41" y="3"/>
+            <point x="41" y="4"/>
+        </wire>
+        <wire from="j1" to="u1.A">
+            <point x="30" y="11"/>
+        </wire>
+        <wire from="x1.Q2" to="q2.A">
+            <point x="43" y="5"/>
+            <point x="43" y="7"/>
+        </wire>
+        <wire from="x1.Q3" to="j2"/>
+        <wire from="j2" to="q3.A">
+            <point x="42" y="7"/>
+            <point x="42" y="10"/>
+        </wire>
+        <wire from="j2" to="u1.B">
+            <point x="29" y="13"/>
+        </wire>
+        <wire from="u2.B" to="u1.Y">
+            <point x="6" y="13"/>
+            <point x="6" y="16"/>
+            <point x="44" y="16"/>
+            <point x="44" y="12"/>
+        </wire>
+    </circuit>
+</nandscape>

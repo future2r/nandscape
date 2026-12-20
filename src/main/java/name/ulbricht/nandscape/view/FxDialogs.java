@@ -69,6 +69,22 @@ final class FxDialogs implements Dialogs {
     }
 
     @Override
+    public Optional<Long> askSeed(final long current) {
+        final var dialog = new TextInputDialog(Long.toString(current));
+        dialog.initOwner(this.owner.get());
+        dialog.setTitle(Messages.format("application.title"));
+        dialog.setHeaderText(Messages.format("dialog.seed.header"));
+        dialog.setContentText(Messages.format("dialog.seed.label"));
+        return dialog.showAndWait().map(String::strip).flatMap(text -> {
+            try {
+                return Optional.of(Long.parseLong(text));
+            } catch (NumberFormatException _) {
+                return Optional.empty();
+            }
+        });
+    }
+
+    @Override
     public void showError(final String message) {
         final var alert = new Alert(Alert.AlertType.ERROR, message);
         alert.initOwner(this.owner.get());

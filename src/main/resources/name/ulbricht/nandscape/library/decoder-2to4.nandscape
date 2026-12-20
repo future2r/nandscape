@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<nandscape version="1" main="decoder-2to4">
+    <circuit id="decoder-2to4" name="2-to-4 decoder">
+        <component id="a0" type="input-pin" x="0" y="0">
+            <property name="name" value="A0"/>
+        </component>
+        <component id="a1" type="input-pin" x="0" y="4">
+            <property name="name" value="A1"/>
+        </component>
+        <component id="u1" type="not" x="9" y="8"/>
+        <component id="u2" type="not" x="9" y="14"/>
+        <component id="u3" type="and" x="22" y="0"/>
+        <component id="u4" type="and" x="22" y="6"/>
+        <component id="u5" type="and" x="22" y="12"/>
+        <component id="u6" type="and" x="22" y="18"/>
+        <component id="y0" type="output-pin" x="31" y="1">
+            <property name="name" value="Y0"/>
+        </component>
+        <component id="y1" type="output-pin" x="31" y="7">
+            <property name="name" value="Y1"/>
+        </component>
+        <component id="y2" type="output-pin" x="31" y="13">
+            <property name="name" value="Y2"/>
+        </component>
+        <component id="y3" type="output-pin" x="31" y="19">
+            <property name="name" value="Y3"/>
+        </component>
+        <junction id="j1" x="17" y="9"/>
+        <junction id="j2" x="7" y="1"/>
+        <junction id="j3" x="20" y="13"/>
+        <junction id="j4" x="6" y="5"/>
+        <junction id="j5" x="19" y="10"/>
+        <junction id="j6" x="18" y="7"/>
+        <wire from="a0.Y" to="j2"/>
+        <wire from="j2" to="j1">
+            <point x="17" y="1"/>
+        </wire>
+        <wire from="j2" to="u1.A">
+            <point x="7" y="10"/>
+        </wire>
+        <wire from="j1" to="u4.B"/>
+        <wire from="j1" to="u6.B">
+            <point x="17" y="21"/>
+        </wire>
+        <wire from="a1.Y" to="j4"/>
+        <wire from="j4" to="j3">
+            <point x="20" y="5"/>
+        </wire>
+        <wire from="j4" to="u2.A">
+            <point x="6" y="16"/>
+        </wire>
+        <wire from="j3" to="u6.A">
+            <point x="20" y="19"/>
+        </wire>
+        <wire from="j3" to="u5.A"/>
+        <wire from="u1.Y" to="j5"/>
+        <wire from="j5" to="u5.B">
+            <point x="19" y="15"/>
+        </wire>
+        <wire from="j5" to="u3.B">
+            <point x="19" y="3"/>
+        </wire>
+        <wire from="u2.Y" to="j6">
+            <point x="18" y="16"/>
+        </wire>
+        <wire from="j6" to="u3.A">
+            <point x="18" y="1"/>
+        </wire>
+        <wire from="j6" to="u4.A"/>
+        <wire from="u3.Y" to="y0.A"/>
+        <wire from="u4.Y" to="y1.A"/>
+        <wire from="u5.Y" to="y2.A"/>
+        <wire from="u6.Y" to="y3.A"/>
+    </circuit>
+</nandscape>

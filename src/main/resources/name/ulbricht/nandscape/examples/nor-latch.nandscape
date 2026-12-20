@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<nandscape version="1" main="main">
+    <circuit id="main" name="NOR latch">
+        <component id="t1" type="note" x="0" y="0">
+            <property name="text" value="Reset"/>
+        </component>
+        <component id="sw1" type="switch" x="0" y="3"/>
+        <component id="t2" type="note" x="0" y="8">
+            <property name="text" value="Set"/>
+        </component>
+        <component id="sw2" type="switch" x="0" y="11"/>
+        <component id="u1" type="nor" x="9" y="3"/>
+        <component id="u2" type="nor" x="9" y="9"/>
+        <component id="d1" type="led" x="20" y="4"/>
+        <component id="d2" type="led" x="20" y="10">
+            <property name="color" value="green"/>
+        </component>
+        <junction id="j1" x="17" y="5"/>
+        <junction id="j2" x="18" y="11"/>
+        <wire from="sw1.Y" to="u1.A"/>
+        <wire from="sw2.Y" to="u2.B"/>
+        <wire from="u2.A" to="j1">
+            <point x="7" y="10"/>
+            <point x="7" y="15"/>
+            <point x="17" y="15"/>
+        </wire>
+        <wire from="u1.Y" to="j1"/>
+        <wire from="j1" to="d1.A"/>
+        <wire from="u1.B" to="j2">
+            <point x="6" y="6"/>
+            <point x="6" y="16"/>
+            <point x="18" y="16"/>
+        </wire>
+        <wire from="u2.Y" to="j2"/>
+        <wire from="j2" to="d2.A"/>
+    </circuit>
+</nandscape>

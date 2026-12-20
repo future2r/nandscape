@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<nandscape version="1" main="rs-latch-nand">
+    <circuit id="rs-latch-nand" name="RS latch (NAND)">
+        <component id="ns" type="input-pin" x="0" y="0">
+            <property name="name" value="nS"/>
+        </component>
+        <component id="nr" type="input-pin" x="0" y="10">
+            <property name="name" value="nR"/>
+        </component>
+        <component id="u1" type="nand" x="9" y="0"/>
+        <component id="u2" type="nand" x="9" y="8"/>
+        <component id="q" type="output-pin" x="20" y="1">
+            <property name="name" value="Q"/>
+        </component>
+        <component id="nq" type="output-pin" x="20" y="9">
+            <property name="name" value="nQ"/>
+        </component>
+        <junction id="j1" x="17" y="2"/>
+        <junction id="j2" x="18" y="10"/>
+        <wire from="ns.Y" to="u1.A"/>
+        <wire from="nr.Y" to="u2.B"/>
+        <wire from="u2.A" to="j1">
+            <point x="7" y="9"/>
+            <point x="7" y="14"/>
+            <point x="17" y="14"/>
+        </wire>
+        <wire from="u1.Y" to="j1"/>
+        <wire from="j1" to="q.A"/>
+        <wire from="u1.B" to="j2">
+            <point x="6" y="3"/>
+            <point x="6" y="15"/>
+            <point x="18" y="15"/>
+        </wire>
+        <wire from="u2.Y" to="j2"/>
+        <wire from="j2" to="nq.A"/>
+    </circuit>
+</nandscape>

@@ -48,3 +48,6 @@ comes up that the plan does not answer, ask instead of guessing, then add the an
   `docs/screenshot.png` again.
 - Never edit the PNG/ICO/ICNS icons by hand: change `tools/IconGenerator.java`, run `java tools/IconGenerator.java`
   and commit its output.
+- Never edit the library circuits and examples (`library/`, `examples/` in the resources) by hand: change
+  `tools/LibraryGenerator.java`, run it after `mvnw compile` with `java -cp target/classes tools/LibraryGenerator.java`
+  and commit its output. `-Dscreenshot.library=target/library` with `MainViewTest` renders every library circuit.

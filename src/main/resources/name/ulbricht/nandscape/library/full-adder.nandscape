@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<nandscape version="1" main="full-adder">
+    <circuit id="full-adder" name="Full adder">
+        <component id="a" type="input-pin" x="0" y="0">
+            <property name="name" value="A"/>
+        </component>
+        <component id="b" type="input-pin" x="0" y="4">
+            <property name="name" value="B"/>
+        </component>
+        <component id="x1" type="lib:half-adder" x="8" y="0"/>
+        <component id="ci" type="input-pin" x="8" y="8">
+            <property name="name" value="Ci"/>
+        </component>
+        <component id="x2" type="lib:half-adder" x="21" y="4"/>
+        <component id="u1" type="or" x="34" y="6"/>
+        <component id="s" type="output-pin" x="34" y="2">
+            <property name="name" value="S"/>
+        </component>
+        <component id="co" type="output-pin" x="43" y="7">
+            <property name="name" value="Co"/>
+        </component>
+        <wire from="a.Y" to="x1.A"/>
+        <wire from="b.Y" to="x1.B">
+            <point x="6" y="5"/>
+            <point x="6" y="3"/>
+        </wire>
+        <wire from="x1.S" to="x2.A">
+            <point x="18" y="1"/>
+            <point x="18" y="5"/>
+        </wire>
+        <wire from="ci.Y" to="x2.B">
+            <point x="19" y="9"/>
+            <point x="19" y="7"/>
+        </wire>
+        <wire from="x2.S" to="s.A">
+            <point x="32" y="5"/>
+            <point x="32" y="3"/>
+        </wire>
+        <wire from="x2.C" to="u1.A"/>
+        <wire from="x1.C" to="u1.B">
+            <point x="31" y="3"/>
+            <point x="31" y="9"/>
+        </wire>
+        <wire from="u1.Y" to="co.A"/>
+    </circuit>
+</nandscape>

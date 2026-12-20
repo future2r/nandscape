@@ -25,6 +25,7 @@ import name.ulbricht.nandscape.edit.Fragment;
 import name.ulbricht.nandscape.io.FormatException;
 import name.ulbricht.nandscape.io.ProjectReader;
 import name.ulbricht.nandscape.io.ProjectWriter;
+import name.ulbricht.nandscape.library.Examples;
 import name.ulbricht.nandscape.model.Project;
 import name.ulbricht.nandscape.settings.Appearance;
 import name.ulbricht.nandscape.settings.Settings;
@@ -64,6 +65,11 @@ public final class MainViewModel {
 
         @Override
         public Optional<String> askCircuitName(final String suggested) {
+            return Optional.empty();
+        }
+
+        @Override
+        public Optional<Long> askSeed(final long current) {
             return Optional.empty();
         }
 
@@ -181,6 +187,11 @@ public final class MainViewModel {
         this.dialogs.askCircuitName(Messages.format("circuit.defaultName")).ifPresent(this.board::extractSelection);
     }
 
+    /// Asks for a seed and restarts the simulation with it.
+    public void askSeed() {
+        this.dialogs.askSeed(this.board.seedProperty().get()).ifPresent(this.board::setSeed);
+    }
+
     /// Opens the selected instance in a tab of its own.
     public void openSelection() {
         this.board.openSelection();
@@ -190,6 +201,19 @@ public final class MainViewModel {
     public void newProject() {
         if (confirmClose()) {
             this.board.setProject(BoardViewModel.emptyProject());
+            this.file = Optional.empty();
+            this.savedProject = this.board.project();
+            this.checkedProject = null;
+            updateTitle();
+        }
+    }
+
+    /// Opens an example as a new, untitled project, after asking whether to save the changes.
+    ///
+    /// @param id the id of the example, one of [Examples#IDS]
+    public void openExample(final String id) {
+        if (confirmClose()) {
+            this.board.setProject(Examples.load(id, Messages.format("example." + id)));
             this.file = Optional.empty();
             this.savedProject = this.board.project();
             this.checkedProject = null;

@@ -133,7 +133,7 @@ public final class HierarchyViewModel {
     /// @param location the location of the tab
     /// @return the designator of the instance and the name of the circuit
     public String title(final Location location) {
-        final var name = this.board.project().circuit(location.circuitId()).map(Circuit::name)
+        final var name = this.board.circuit(location.circuitId()).map(Circuit::name)
                 .orElse(location.circuitId());
         return location.path().filter(p -> !p.isEmpty())
                 .map(p -> Messages.format("hierarchy.instance", p.getLast().toUpperCase(Locale.ROOT), name))

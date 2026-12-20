@@ -194,6 +194,13 @@ public final class Simulation {
         return value(this.netlist.net(name));
     }
 
+    /// Tells whether the circuit has settled: no signal change is on its way. Clock edges still to come do not count.
+    ///
+    /// @return `true` if no output change and no input change is pending
+    public boolean isSettled() {
+        return this.pendingSignals == 0;
+    }
+
     /// Tells whether the simulation halted because the circuit oscillates.
     ///
     /// @return `true` after the oscillation guard has struck

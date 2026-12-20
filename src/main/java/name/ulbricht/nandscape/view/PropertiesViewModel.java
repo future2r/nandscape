@@ -25,6 +25,7 @@ public final class PropertiesViewModel {
     private final ReadOnlyStringWrapper details = new ReadOnlyStringWrapper(this, "details");
     private final Map<Property, ReadOnlyBooleanWrapper> available = new EnumMap<>(Property.class);
     private final Map<Property, ReadOnlyStringWrapper> values = new EnumMap<>(Property.class);
+    private final ReadOnlyBooleanWrapper editable = new ReadOnlyBooleanWrapper(this, "editable", true);
     private final BiConsumer<Property, String> committer;
 
     /// Creates the panel.
@@ -78,6 +79,20 @@ public final class PropertiesViewModel {
         if (!text.equals(this.values.get(property).get())) {
             this.committer.accept(property, text);
         }
+    }
+
+    /// Whether the values can be changed; not in a circuit of the library.
+    ///
+    /// @return the observable flag
+    public ReadOnlyBooleanProperty editableProperty() {
+        return this.editable.getReadOnlyProperty();
+    }
+
+    /// Sets whether the values can be changed.
+    ///
+    /// @param value `false` for a circuit of the library
+    void setEditable(final boolean value) {
+        this.editable.set(value);
     }
 
     /// Shows a single component.

@@ -65,7 +65,10 @@ public final class Editor {
         SAME_END,
 
         /// The change was refused: the value is not allowed.
-        INVALID
+        INVALID,
+
+        /// The change was refused: the circuit belongs to the library and cannot be changed.
+        READ_ONLY
     }
 
     private final CircuitLibrary library;
@@ -95,8 +98,32 @@ public final class Editor {
     ///
     /// @return the circuit
     public Circuit circuit() {
-        return this.project.circuit(this.circuitId).orElseThrow(
+        return lookup(this.circuitId).orElseThrow(
                 () -> new IllegalStateException("No circuit " + this.circuitId));
+    }
+
+    /// Tells whether the edited circuit belongs to the built-in library; such a circuit cannot be changed.
+    ///
+    /// @return `true` for a library circuit
+    public boolean isReadOnly() {
+        return isLibraryId(this.circuitId);
+    }
+
+    /// Finds a circuit of the project or, for an id starting with `lib:`, of the library.
+    ///
+    /// @param id the id of the circuit
+    /// @return the circuit, or empty if there is none
+    public Optional<Circuit> lookup(final String id) {
+        return isLibraryId(id) ? this.library.find(id.substring(Component.LIBRARY_PREFIX.length()))
+                : this.project.circuit(id);
+    }
+
+    /// Tells whether an id names a circuit of the built-in library.
+    ///
+    /// @param id the id of a circuit or the type of a component
+    /// @return `true` if it starts with `lib:`
+    public static boolean isLibraryId(final String id) {
+        return id.startsWith(Component.LIBRARY_PREFIX);
     }
 
     /// Returns the circuit a component is an instance of.
@@ -107,10 +134,7 @@ public final class Editor {
         if (component.primitive().isPresent()) {
             return Optional.empty();
         }
-        final var type = component.type();
-        return type.startsWith(Component.LIBRARY_PREFIX)
-                ? this.library.find(type.substring(Component.LIBRARY_PREFIX.length()))
-                : this.project.circuit(type);
+        return lookup(component.type());
     }
 
     /// Returns the footprint of a component.
@@ -453,14 +477,24 @@ public final class Editor {
         }
         final var changed = value.get().equals(property.get().defaultValue()) ? component.get().without(key)
                 : component.get().with(key, value.get());
-        if (overlapsAny(changed, Set.of())) {
-            return Outcome.OCCUPIED;
+        var base = circuit;
+        if (overlapsAny(circuit.components(), changed, Set.of())) {
+            // a component that grows makes room: everything below it moves down by as many rows
+            final var before = footprint(component.get()).height();
+            final var growth = footprint(changed).height() - before;
+            if (growth <= 0) {
+                return Outcome.OCCUPIED;
+            }
+            base = shiftedBelow(circuit, component.get().y() + before, growth);
+            if (overlapsAny(base.components(), changed, Set.of())) {
+                return Outcome.OCCUPIED;
+            }
         }
         final var footprint = footprint(changed);
-        final var wires = circuit.wires().stream().filter(wire -> keeps(wire.from(), changed, footprint)
+        final var wires = base.wires().stream().filter(wire -> keeps(wire.from(), changed, footprint)
                 && keeps(wire.to(), changed, footprint)).toList();
-        replace(new Circuit(circuit.id(), circuit.name(), circuit.components().stream()
-                .map(c -> c.id().equals(componentId) ? changed : c).toList(), circuit.junctions(), wires));
+        replace(new Circuit(circuit.id(), circuit.name(), base.components().stream()
+                .map(c -> c.id().equals(componentId) ? changed : c).toList(), base.junctions(), wires));
         return Outcome.DONE;
     }
 
@@ -529,6 +563,35 @@ public final class Editor {
         circuits.add(new Circuit(id, name.strip(), List.of(), List.of(), List.of()));
         this.project = new Project(this.project.main(), circuits);
         return id;
+    }
+
+    /// Copies the library circuit of an instance into the project and makes the instance use the copy, so the copy
+    /// can be changed. Only this instance changes; other instances keep using the library.
+    ///
+    /// @param componentId the id of the instance in the edited circuit
+    /// @return the id of the copy, or empty if the component is no instance of a library circuit or the edited
+    ///         circuit is itself a library circuit
+    public Optional<String> copyIntoProject(final String componentId) {
+        if (isReadOnly()) {
+            return Optional.empty();
+        }
+        final var circuit = circuit();
+        final var component = circuit.component(componentId).filter(c -> isLibraryId(c.type()));
+        final var original = component.flatMap(this::definition);
+        if (original.isEmpty()) {
+            return Optional.empty();
+        }
+        final var id = newCircuitId(original.get().name());
+        final var circuits = new ArrayList<>(this.project.circuits());
+        circuits.add(new Circuit(id, original.get().name(), original.get().components(), original.get().junctions(),
+                original.get().wires()));
+        this.project = new Project(this.project.main(), circuits);
+        final var retargeted = new Component(componentId, id, component.get().x(), component.get().y(),
+                component.get().properties());
+        replace(new Circuit(circuit.id(), circuit.name(), circuit.components().stream()
+                .map(c -> c.id().equals(componentId) ? retargeted : c).toList(), circuit.junctions(),
+                circuit.wires()));
+        return Optional.of(id);
     }
 
     /// Tells whether an instance of a type in the edited circuit would make the circuit contain itself.
@@ -767,13 +830,21 @@ public final class Editor {
     }
 
     private void replace(final Circuit circuit) {
+        if (isReadOnly()) {
+            throw new IllegalStateException("The library circuit " + this.circuitId + " cannot be changed");
+        }
         this.project = new Project(this.project.main(), this.project.circuits().stream()
                 .map(c -> c.id().equals(circuit.id()) ? circuit : c).toList());
     }
 
     private boolean overlapsAny(final Component component, final Set<String> ignored) {
+        return overlapsAny(circuit().components(), component, ignored);
+    }
+
+    private boolean overlapsAny(final List<Component> components, final Component component,
+            final Set<String> ignored) {
         final var footprint = footprint(component);
-        for (final var other : circuit().components()) {
+        for (final var other : components) {
             if (other.id().equals(component.id()) || ignored.contains(other.id())) {
                 continue;
             }
@@ -786,6 +857,18 @@ public final class Editor {
             }
         }
         return false;
+    }
+
+    /// Moves everything below a row down, as if rows were inserted there: components, junctions and corners whose
+    /// row is greater. Wires that cross the row get longer.
+    private static Circuit shiftedBelow(final Circuit circuit, final int row, final int rows) {
+        final var components = circuit.components().stream().map(c -> c.y() > row
+                ? new Component(c.id(), c.type(), c.x(), c.y() + rows, c.properties()) : c).toList();
+        final var junctions = circuit.junctions().stream()
+                .map(j -> j.y() > row ? new Junction(j.id(), j.x(), j.y() + rows) : j).toList();
+        final var wires = circuit.wires().stream().map(w -> new Wire(w.from(), w.to(), w.points().stream()
+                .map(p -> p.y() > row ? new Point(p.x(), p.y() + rows) : p).toList())).toList();
+        return new Circuit(circuit.id(), circuit.name(), components, junctions, wires);
     }
 
     private String newId(final String prefix) {

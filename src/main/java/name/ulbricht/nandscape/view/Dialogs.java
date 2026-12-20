@@ -42,6 +42,12 @@ public interface Dialogs {
     /// @return the entered name, or empty if the user cancelled or entered nothing
     Optional<String> askCircuitName(String suggested);
 
+    /// Asks for the seed of the random values at power-up.
+    ///
+    /// @param current the seed the field starts with
+    /// @return the entered seed, or empty if the user cancelled or entered no whole number
+    Optional<Long> askSeed(long current);
+
     /// Shows an error.
     ///
     /// @param message the text for the user
