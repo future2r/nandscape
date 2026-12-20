@@ -155,6 +155,58 @@ class EditorTest {
         assertFalse(editor.idsInside(1, 1, 3, 3).contains("sw1"));
     }
 
+    @Test
+    void propertiesAreCheckedAndDefaultsAreNotStored() {
+        final var editor = empty();
+        editor.place("nand", 0, 0);
+        editor.place("switch", 0, 8);
+        editor.place("led", 20, 4);
+        editor.connect(pin("u1.Y"), List.of(), pin("d1.A"));
+
+        assertEquals(Outcome.DONE, editor.setProperty("u1", "delay", " 12 "));
+        assertEquals(Optional.of("12"), editor.circuit().component("u1").orElseThrow().property("delay"));
+        assertEquals(Outcome.DONE, editor.setProperty("u1", "delay", "1"));
+        assertTrue(editor.circuit().component("u1").orElseThrow().properties().isEmpty());
+        assertEquals(Outcome.INVALID, editor.setProperty("u1", "delay", "0"));
+        assertEquals(Outcome.INVALID, editor.setProperty("u1", "initial", "1"));
+        assertEquals(Outcome.INVALID, editor.setProperty("nothing", "delay", "3"));
+
+        // four inputs make the gate 8 rows high: it would touch the switch
+        assertEquals(Outcome.OCCUPIED, editor.setProperty("u1", "inputs", "4"));
+        assertEquals(Outcome.DONE, editor.setProperty("u1", "inputs", "3"));
+        editor.connect(pin("sw1.Y"), List.of(), pin("u1.C"));
+        assertEquals(2, editor.circuit().wires().size());
+        // back to two inputs: the wire to C goes
+        assertEquals(Outcome.DONE, editor.setProperty("u1", "inputs", "2"));
+        assertEquals(1, editor.circuit().wires().size());
+    }
+
+    @Test
+    void copiesArePastedWithNewIds() {
+        final var editor = empty();
+        editor.place("switch", 0, 0);
+        editor.place("led", 20, 0);
+        editor.place("led", 20, 6);
+        editor.connect(pin("sw1.Y"), List.of(), pin("d1.A"));
+        editor.connectToWire(pin("d2.A"), List.of(), editor.circuit().wires().getFirst(), 10, 1);
+
+        final var fragment = editor.copy(Set.of("sw1", "d1", "d2", "j1"), Set.of());
+        assertEquals(3, fragment.components().size());
+        assertEquals(3, fragment.wires().size());
+        assertEquals(fragment, Fragment.of(fragment.toCircuit()));
+        assertEquals(Optional.empty(), editor.paste(fragment, 1, 1));
+
+        final var ids = editor.paste(fragment, 0, 10).orElseThrow();
+        assertEquals(Set.of("sw2", "d3", "d4", "j2"), ids);
+        final var circuit = editor.circuit();
+        assertEquals(6, circuit.wires().size());
+        assertTrue(circuit.wires().contains(new Wire(pin("sw2.Y"), new Endpoint.JunctionEnd("j2"), List.of())));
+        assertEquals(11, circuit.junction("j2").orElseThrow().y());
+
+        // only wires with both ends copied come along
+        assertTrue(editor.copy(Set.of("sw1", "d1"), Set.of()).wires().isEmpty());
+    }
+
     private static Editor empty() {
         return new Editor(new Project("main", List.of(new Circuit("main", "Main", List.of(), List.of(),
                 List.of()))), "main", CircuitLibrary.EMPTY);

@@ -3,6 +3,7 @@ package name.ulbricht.nandscape.view;
 import java.awt.image.BufferedImage;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
@@ -15,6 +16,7 @@ import javafx.application.Platform;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
+import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.RadioMenuItem;
 import javafx.scene.image.WritableImage;
@@ -148,6 +150,53 @@ class MainViewTest {
         assertEquals(50, window.y());
         assertEquals(900, window.width());
         assertEquals(600, window.height());
+    }
+
+    @Test
+    void aboutDialogFollowsTheColorSchemeOfTheWindowAndCloses() throws Exception {
+        onFxThread(() -> {
+            final var app = new Stage();
+            final var window = new Window();
+            app.setScene(window.scene);
+            window.viewModel.appearanceProperty().set(Appearance.DARK);
+            final var dialog = AboutViewController.createDialog(app);
+            assertEquals(app, dialog.getOwner());
+            assertEquals(ColorScheme.DARK, dialog.getScene().getPreferences().getColorScheme());
+            assertEquals("About nandscape", dialog.getTitle());
+            dialog.show();
+            final var close = (Button) dialog.getScene().lookup(".button");
+            assertEquals("Close", close.getText());
+            final var name = (Label) dialog.getScene().lookup(".about-name");
+            assertEquals("nandscape", name.getText());
+            close.fire();
+            assertFalse(dialog.isShowing());
+            return null;
+        });
+    }
+
+    /// Renders the About dialog in light and dark:
+    /// `mvnw test -Dtest=MainViewTest -Dscreenshot.about=target/about.png`, the dark one next to it.
+    @Test
+    @EnabledIfSystemProperty(named = "screenshot.about", matches = ".+")
+    void renderAboutScreenshot() throws Exception {
+        final var file = Path.of(System.getProperty("screenshot.about"));
+        for (final var appearance : List.of(Appearance.LIGHT, Appearance.DARK)) {
+            final var image = onFxThread(() -> {
+                final var app = new Stage();
+                final var window = new Window();
+                app.setScene(window.scene);
+                window.viewModel.appearanceProperty().set(appearance);
+                final var dialog = AboutViewController.createDialog(app);
+                dialog.show();
+                dialog.getScene().getRoot().applyCss();
+                dialog.getScene().getRoot().layout();
+                final var snapshot = dialog.getScene().snapshot(null);
+                dialog.hide();
+                return snapshot;
+            });
+            write(image, appearance == Appearance.LIGHT ? file
+                    : file.resolveSibling(file.getFileName().toString().replace(".png", "-dark.png")));
+        }
     }
 
     /// Renders the light window in English, also for the picture in `README.md`:

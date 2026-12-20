@@ -53,6 +53,11 @@ public final class NandscapeApp extends Application {
         primaryStage.titleProperty().bind(this.controller.getViewModel().titleProperty());
         primaryStage.setMinWidth(MIN_WINDOW_WIDTH);
         primaryStage.setMinHeight(MIN_WINDOW_HEIGHT);
+        primaryStage.setOnCloseRequest(event -> {
+            if (!this.controller.confirmClose()) {
+                event.consume();
+            }
+        });
         // before the window is shown, so that it does not flash in the wrong color
         this.controller.applySettings(settings);
         settings.window().filter(NandscapeApp::isReachable).ifPresent(this::restoreWindow);

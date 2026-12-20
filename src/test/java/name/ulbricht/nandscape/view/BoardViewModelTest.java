@@ -1,11 +1,13 @@
 package name.ulbricht.nandscape.view;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 
 import org.junit.jupiter.api.Test;
 
 import name.ulbricht.nandscape.Messages;
+import name.ulbricht.nandscape.edit.Property;
 import name.ulbricht.nandscape.model.Endpoint;
 import name.ulbricht.nandscape.model.Point;
 import name.ulbricht.nandscape.sim.Logic;
@@ -158,6 +160,61 @@ class BoardViewModelTest {
         assertEquals(Messages.format("status.running", 0.50001, 1), this.board.simulationStatusProperty().get());
         this.board.toggleRunning();
         assertFalse(this.board.runningProperty().get());
+    }
+
+    @Test
+    void mouseEditsCanBeUndoneAndRedone() {
+        this.board.drop("not", 13, 2);
+        this.board.drop("led", 23.5, 2);
+        wire(16, 2, 22, 2);
+        this.board.pressed(13, 2, false);
+        this.board.dragged(13, 5);
+        this.board.released(13, 5);
+        assertEquals(3, this.board.editor().circuit().component("u1").orElseThrow().y());
+
+        this.board.undo();
+        assertEquals(0, this.board.editor().circuit().component("u1").orElseThrow().y());
+        this.board.undo();
+        assertTrue(this.board.editor().circuit().wires().isEmpty());
+        this.board.undo();
+        this.board.undo();
+        assertTrue(this.board.editor().circuit().components().isEmpty());
+        assertFalse(this.board.canUndoProperty().get());
+        this.board.redo();
+        this.board.redo();
+        this.board.redo();
+        assertEquals(1, this.board.editor().circuit().wires().size());
+        assertTrue(this.board.canRedoProperty().get());
+    }
+
+    @Test
+    void thePropertiesPanelShowsAndChangesTheSelectedComponent() {
+        final var properties = this.board.properties();
+        assertEquals(Messages.format("properties.none"), properties.headingProperty().get());
+
+        this.board.drop("clock", 2.5, 2);
+        assertEquals(Messages.format("properties.component", "Y1", Messages.format("palette.clock")),
+                properties.headingProperty().get());
+        assertTrue(properties.availableProperty(Property.FREQUENCY).get());
+        assertFalse(properties.availableProperty(Property.DELAY).get());
+        assertEquals("1", properties.valueProperty(Property.FREQUENCY).get());
+
+        properties.commit(Property.FREQUENCY, "2,5");
+        assertEquals("2.5", properties.valueProperty(Property.FREQUENCY).get());
+        assertEquals(Optional.of("2.5"), this.board.editor().circuit().component("y1").orElseThrow()
+                .property("frequency"));
+
+        properties.commit(Property.FREQUENCY, "5000");
+        assertEquals(Messages.format("status.invalidValue"), this.board.hintProperty().get());
+        assertEquals("2.5", properties.valueProperty(Property.FREQUENCY).get());
+
+        this.board.undo();
+        this.board.drop("output-pin", 12, 2);
+        assertEquals("p1", properties.valueProperty(Property.NAME).get());
+        this.board.drop("nand", 12, 10);
+        this.board.selectAll();
+        assertEquals(Messages.format("properties.many", 3), properties.headingProperty().get());
+        assertFalse(properties.availableProperty(Property.NAME).get());
     }
 
     private Logic q() {

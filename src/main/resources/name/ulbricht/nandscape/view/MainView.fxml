@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
 <?import javafx.scene.control.Button?>
+<?import javafx.scene.control.CheckBox?>
+<?import javafx.scene.control.ChoiceBox?>
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.Menu?>
 <?import javafx.scene.control.MenuBar?>
@@ -8,6 +10,7 @@
 <?import javafx.scene.control.RadioMenuItem?>
 <?import javafx.scene.control.ScrollPane?>
 <?import javafx.scene.control.SeparatorMenuItem?>
+<?import javafx.scene.control.TextField?>
 <?import javafx.scene.control.TitledPane?>
 <?import javafx.scene.control.ToggleButton?>
 <?import javafx.scene.control.ToggleGroup?>
@@ -33,9 +36,26 @@
         <VBox>
             <MenuBar useSystemMenuBar="true">
                 <Menu text="%menu.file">
+                    <MenuItem text="%menu.file.new" onAction="#handleNew" accelerator="Shortcut+N" />
+                    <MenuItem text="%menu.file.open" onAction="#handleOpen" accelerator="Shortcut+O" />
+                    <Menu fx:id="recentMenu" text="%menu.file.recent" />
+                    <SeparatorMenuItem />
+                    <MenuItem text="%menu.file.save" onAction="#handleSave" accelerator="Shortcut+S" />
+                    <MenuItem text="%menu.file.saveAs" onAction="#handleSaveAs" accelerator="Shortcut+Shift+S" />
+                    <SeparatorMenuItem />
                     <MenuItem text="%menu.file.exit" onAction="#handleExit" />
                 </Menu>
                 <Menu text="%menu.edit">
+                    <MenuItem fx:id="undoMenuItem" text="%menu.edit.undo" onAction="#handleUndo"
+                        accelerator="Shortcut+Z" />
+                    <MenuItem fx:id="redoMenuItem" text="%menu.edit.redo" onAction="#handleRedo"
+                        accelerator="Shortcut+Y" />
+                    <SeparatorMenuItem />
+                    <MenuItem fx:id="cutMenuItem" text="%menu.edit.cut" onAction="#handleCut"
+                        accelerator="Shortcut+X" />
+                    <MenuItem fx:id="copyMenuItem" text="%menu.edit.copy" onAction="#handleCopy"
+                        accelerator="Shortcut+C" />
+                    <MenuItem text="%menu.edit.paste" onAction="#handlePaste" accelerator="Shortcut+V" />
                     <MenuItem fx:id="deleteMenuItem" text="%menu.edit.delete" onAction="#handleDelete"
                         accelerator="Delete" />
                     <SeparatorMenuItem />
@@ -60,6 +80,9 @@
                         accelerator="F5" />
                     <MenuItem fx:id="stepMenuItem" text="%menu.simulation.step" onAction="#handleStep"
                         accelerator="F6" />
+                </Menu>
+                <Menu text="%menu.help">
+                    <MenuItem text="%menu.help.about" onAction="#handleAbout" />
                 </Menu>
             </MenuBar>
             <ToolBar>
@@ -106,6 +129,45 @@
             </VBox>
         </ScrollPane>
     </left>
+
+    <right>
+        <ScrollPane fitToWidth="true" styleClass="properties-scroll" prefWidth="220">
+            <VBox styleClass="properties">
+                <Label fx:id="propertiesHeading" styleClass="properties-heading" wrapText="true" />
+                <Label fx:id="propertiesDetails" wrapText="true" />
+                <VBox fx:id="inputsRow" styleClass="property-row">
+                    <Label text="%properties.inputs" />
+                    <TextField fx:id="inputsField" />
+                </VBox>
+                <VBox fx:id="delayRow" styleClass="property-row">
+                    <Label text="%properties.delay" />
+                    <TextField fx:id="delayField" />
+                </VBox>
+                <VBox fx:id="initialRow" styleClass="property-row">
+                    <CheckBox fx:id="initialCheck" text="%properties.initial" />
+                </VBox>
+                <VBox fx:id="frequencyRow" styleClass="property-row">
+                    <Label text="%properties.frequency" />
+                    <TextField fx:id="frequencyField" />
+                </VBox>
+                <VBox fx:id="valueRow" styleClass="property-row">
+                    <CheckBox fx:id="valueCheck" text="%properties.value" />
+                </VBox>
+                <VBox fx:id="colorRow" styleClass="property-row">
+                    <Label text="%properties.color" />
+                    <ChoiceBox fx:id="colorChoice" maxWidth="Infinity" />
+                </VBox>
+                <VBox fx:id="nameRow" styleClass="property-row">
+                    <Label text="%properties.name" />
+                    <TextField fx:id="nameField" />
+                </VBox>
+                <VBox fx:id="textRow" styleClass="property-row">
+                    <Label text="%properties.text" />
+                    <TextField fx:id="textField" />
+                </VBox>
+            </VBox>
+        </ScrollPane>
+    </right>
 
     <center>
         <StackPane fx:id="board" styleClass="board" />

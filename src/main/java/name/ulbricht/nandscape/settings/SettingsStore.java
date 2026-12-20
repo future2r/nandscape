@@ -1,5 +1,9 @@
 package name.ulbricht.nandscape.settings;
 
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.prefs.BackingStoreException;
 import java.util.prefs.Preferences;
@@ -11,6 +15,7 @@ public final class SettingsStore {
 
     private static final String WINDOW = "window";
     private static final String APPEARANCE = "appearance";
+    private static final String RECENT = "recent";
 
     private static final System.Logger LOGGER = System.getLogger(SettingsStore.class.getName());
 
@@ -25,7 +30,7 @@ public final class SettingsStore {
     ///
     /// @return the stored values, with defaults for what is missing
     public Settings load() {
-        return new Settings(loadWindow(), loadAppearance());
+        return new Settings(loadWindow(), loadAppearance(), loadRecentFiles());
     }
 
     /// Stores the settings.
@@ -34,6 +39,7 @@ public final class SettingsStore {
     public void save(final Settings settings) {
         settings.window().ifPresent(this::saveWindow);
         this.preferences.put(APPEARANCE, settings.appearance().name());
+        saveRecentFiles(settings.recentFiles());
         try {
             this.preferences.flush();
         } catch (final BackingStoreException e) {
@@ -58,6 +64,34 @@ public final class SettingsStore {
         node.putDouble("width", window.width());
         node.putDouble("height", window.height());
         node.putBoolean("maximized", window.maximized());
+    }
+
+    private List<Path> loadRecentFiles() {
+        final var node = this.preferences.node(RECENT);
+        final var files = new ArrayList<Path>();
+        for (var index = 0; index < Settings.MAX_RECENT_FILES; index++) {
+            final var value = node.get(String.valueOf(index), null);
+            if (value == null) {
+                break;
+            }
+            try {
+                files.add(Path.of(value));
+            } catch (InvalidPathException _) {
+                // a path from another system: forget it
+            }
+        }
+        return files;
+    }
+
+    private void saveRecentFiles(final List<Path> files) {
+        final var node = this.preferences.node(RECENT);
+        for (var index = 0; index < Settings.MAX_RECENT_FILES; index++) {
+            if (index < files.size()) {
+                node.put(String.valueOf(index), files.get(index).toString());
+            } else {
+                node.remove(String.valueOf(index));
+            }
+        }
     }
 
     private Appearance loadAppearance() {

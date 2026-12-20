@@ -8,7 +8,8 @@ decoder down to single NAND gates. The canvas looks like a circuit board, the co
 
 The application is at an early stage. Circuits of gates, switches, buttons, clocks, LEDs and 7-segment displays can
 be drawn and simulated: drag components from the palette onto the board, drag from pin to pin to draw a wire, and
-start the simulation with F5 to operate switches and buttons with the mouse. Saving and loading follow.
+start the simulation with F5 to operate switches and buttons with the mouse. Projects are saved as
+`.nandscape` files; undo, copy and paste and a properties panel help with editing. Sub-circuits follow.
 
 ## Requirements
 

@@ -85,3 +85,45 @@
     -fx-padding: 4 10;
     -fx-border-color: -fx-box-border transparent transparent transparent;
 }
+
+.properties {
+    -fx-spacing: 10;
+    -fx-padding: 10;
+}
+
+.properties-heading {
+    -fx-font-weight: bold;
+}
+
+.property-row {
+    -fx-spacing: 3;
+}
+
+.about-content {
+    -fx-spacing: 18;
+    -fx-padding: 20 20 10 20;
+}
+
+.about-text {
+    -fx-spacing: 6;
+    -fx-pref-width: 380;
+}
+
+.about-name {
+    -fx-font-size: 18px;
+    -fx-font-weight: bold;
+}
+
+.about-table {
+    -fx-hgap: 16;
+    -fx-vgap: 4;
+}
+
+.about-key {
+    -fx-text-fill: derive(-fx-text-background-color, 35%);
+}
+
+.about-buttons {
+    -fx-alignment: center-right;
+    -fx-padding: 10 20 16 20;
+}

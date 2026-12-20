@@ -1,6 +1,7 @@
 package name.ulbricht.nandscape.edit;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -51,7 +52,10 @@ public final class Editor {
         TWO_DRIVERS,
 
         /// The change was refused: a wire would connect a point with itself.
-        SAME_END
+        SAME_END,
+
+        /// The change was refused: the value is not allowed.
+        INVALID
     }
 
     private final CircuitLibrary library;
@@ -415,6 +419,121 @@ public final class Editor {
         junctions.add(junction);
         return replaceIfOneDriver(new Circuit(circuit.id(), circuit.name(), circuit.components(), junctions,
                 wires));
+    }
+
+    /// Sets a property of a component. A value equal to the default removes the property. Wires to pins that the
+    /// component loses, for example by fewer inputs, are removed.
+    ///
+    /// @param componentId the id of the component
+    /// @param key         the name of the property, as in files
+    /// @param text        the value entered by the user
+    /// @return [Outcome#DONE], [Outcome#INVALID] for a value that is not allowed or a property the component does
+    ///         not have, or [Outcome#OCCUPIED] if the component would grow into another one
+    public Outcome setProperty(final String componentId, final String key, final String text) {
+        final var circuit = circuit();
+        final var component = circuit.component(componentId);
+        final var property = Property.of(key);
+        if (component.isEmpty() || property.isEmpty()
+                || component.get().primitive().filter(property.get()::appliesTo).isEmpty()) {
+            return Outcome.INVALID;
+        }
+        final var value = property.get().normalize(text);
+        if (value.isEmpty()) {
+            return Outcome.INVALID;
+        }
+        final var changed = value.get().equals(property.get().defaultValue()) ? component.get().without(key)
+                : component.get().with(key, value.get());
+        if (overlapsAny(changed, Set.of())) {
+            return Outcome.OCCUPIED;
+        }
+        final var footprint = footprint(changed);
+        final var wires = circuit.wires().stream().filter(wire -> keeps(wire.from(), changed, footprint)
+                && keeps(wire.to(), changed, footprint)).toList();
+        replace(new Circuit(circuit.id(), circuit.name(), circuit.components().stream()
+                .map(c -> c.id().equals(componentId) ? changed : c).toList(), circuit.junctions(), wires));
+        return Outcome.DONE;
+    }
+
+    /// Copies components and junctions with the wires between them.
+    ///
+    /// @param ids   the ids of the components and junctions
+    /// @param wires selected wires; they are copied only if both of their ends are copied too
+    /// @return the copy
+    public Fragment copy(final Set<String> ids, final Set<Wire> wires) {
+        final var circuit = circuit();
+        return new Fragment(circuit.components().stream().filter(c -> ids.contains(c.id())).toList(),
+                circuit.junctions().stream().filter(j -> ids.contains(j.id())).toList(),
+                circuit.wires().stream().filter(w -> ids.contains(owner(w.from())) && ids.contains(owner(w.to())))
+                        .toList());
+    }
+
+    /// Inserts a copy of a fragment. Its components and junctions get new ids with the same prefixes.
+    ///
+    /// @param fragment the fragment
+    /// @param dx       the columns to move the fragment by
+    /// @param dy       the rows to move the fragment by
+    /// @return the ids of the inserted components and junctions, or empty if a component would overlap another
+    public Optional<Set<String>> paste(final Fragment fragment, final int dx, final int dy) {
+        final var circuit = circuit();
+        final var ids = new HashMap<String, String>();
+        final var taken = new HashSet<String>();
+        circuit.components().forEach(c -> taken.add(c.id()));
+        circuit.junctions().forEach(j -> taken.add(j.id()));
+        final var components = new ArrayList<>(circuit.components());
+        for (final var component : fragment.components()) {
+            final var id = freeId(prefixOf(component.id()), taken);
+            ids.put(component.id(), id);
+            final var moved = new Component(id, component.type(), component.x() + dx, component.y() + dy,
+                    component.properties());
+            if (overlapsAny(moved, Set.of())) {
+                return Optional.empty();
+            }
+            components.add(moved);
+        }
+        final var junctions = new ArrayList<>(circuit.junctions());
+        for (final var junction : fragment.junctions()) {
+            final var id = freeId(prefixOf(junction.id()), taken);
+            ids.put(junction.id(), id);
+            junctions.add(new Junction(id, junction.x() + dx, junction.y() + dy));
+        }
+        final var wires = new ArrayList<>(circuit.wires());
+        for (final var wire : fragment.wires()) {
+            if (ids.containsKey(owner(wire.from())) && ids.containsKey(owner(wire.to()))) {
+                wires.add(new Wire(rename(wire.from(), ids), rename(wire.to(), ids),
+                        wire.points().stream().map(p -> new Point(p.x() + dx, p.y() + dy)).toList()));
+            }
+        }
+        replace(new Circuit(circuit.id(), circuit.name(), components, junctions, wires));
+        return Optional.of(Set.copyOf(ids.values()));
+    }
+
+    private static boolean keeps(final Endpoint endpoint, final Component component, final Footprint footprint) {
+        return !(endpoint instanceof final Endpoint.PinEnd pin) || !pin.component().equals(component.id())
+                || footprint.pad(pin.pin()).isPresent();
+    }
+
+    private static Endpoint rename(final Endpoint endpoint, final Map<String, String> ids) {
+        return switch (endpoint) {
+            case final Endpoint.PinEnd pin -> new Endpoint.PinEnd(ids.get(pin.component()), pin.pin());
+            case final Endpoint.JunctionEnd junction -> new Endpoint.JunctionEnd(ids.get(junction.junction()));
+        };
+    }
+
+    private static String prefixOf(final String id) {
+        var end = id.length();
+        while (end > 0 && Character.isDigit(id.charAt(end - 1))) {
+            end--;
+        }
+        return end == 0 ? INSTANCE_PREFIX : id.substring(0, end);
+    }
+
+    private static String freeId(final String prefix, final Set<String> taken) {
+        var number = 1;
+        while (taken.contains(prefix + number)) {
+            number++;
+        }
+        taken.add(prefix + number);
+        return prefix + number;
     }
 
     private Outcome replaceIfOneDriver(final Circuit changed) {

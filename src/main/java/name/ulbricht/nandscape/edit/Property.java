@@ -1,0 +1,125 @@
+package name.ulbricht.nandscape.edit;
+
+import java.math.BigDecimal;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+
+import name.ulbricht.nandscape.model.PrimitiveType;
+
+/// The properties a user can set on a primitive, with their allowed values. A property that is set to its default
+/// is not stored.
+public enum Property {
+
+    /// The number of inputs of a gate other than NOT: 2 to 4.
+    INPUTS("inputs", "2", Set.of(PrimitiveType.AND, PrimitiveType.OR, PrimitiveType.NAND, PrimitiveType.NOR,
+            PrimitiveType.XOR)),
+
+    /// The delay of a gate in ticks: 1 to 1000.
+    DELAY("delay", "1", Set.of(PrimitiveType.NOT, PrimitiveType.AND, PrimitiveType.OR, PrimitiveType.NAND,
+            PrimitiveType.NOR, PrimitiveType.XOR)),
+
+    /// The value of a switch at power-up: 0 or 1.
+    INITIAL("initial", "0", Set.of(PrimitiveType.SWITCH)),
+
+    /// The frequency of a clock in Hz: 0.1 to 1000.
+    FREQUENCY("frequency", "1", Set.of(PrimitiveType.CLOCK)),
+
+    /// The value of a constant: 0 or 1.
+    VALUE("value", "0", Set.of(PrimitiveType.CONSTANT)),
+
+    /// The color of an LED: `red`, `green` or `yellow`.
+    COLOR("color", "red", Set.of(PrimitiveType.LED)),
+
+    /// The name of a pin of a circuit; empty for the id of the component.
+    NAME("name", "", Set.of(PrimitiveType.INPUT_PIN, PrimitiveType.OUTPUT_PIN)),
+
+    /// The text of a note.
+    TEXT("text", "", Set.of(PrimitiveType.NOTE));
+
+    /// The colors an LED can have.
+    public static final List<String> COLORS = List.of("red", "green", "yellow");
+
+    private static final double MIN_FREQUENCY = 0.1;
+    private static final double MAX_FREQUENCY = 1000;
+    private static final int MAX_DELAY = 1000;
+
+    private final String key;
+    private final String defaultValue;
+    private final Set<PrimitiveType> types;
+
+    Property(final String key, final String defaultValue, final Set<PrimitiveType> types) {
+        this.key = key;
+        this.defaultValue = defaultValue;
+        this.types = types;
+    }
+
+    /// Looks up a property by the name used in files.
+    ///
+    /// @param key the name, for example `delay`
+    /// @return the property, or empty if there is none of that name
+    public static Optional<Property> of(final String key) {
+        return Arrays.stream(values()).filter(p -> p.key.equals(key)).findFirst();
+    }
+
+    /// Returns the name used in files.
+    ///
+    /// @return the name
+    public String key() {
+        return this.key;
+    }
+
+    /// Returns the value a component has when the property is not set.
+    ///
+    /// @return the default; empty for the name of a pin, whose default is the id of its component
+    public String defaultValue() {
+        return this.defaultValue;
+    }
+
+    /// Tells whether components of a type have this property.
+    ///
+    /// @param type the type
+    /// @return `true` if the property applies
+    public boolean appliesTo(final PrimitiveType type) {
+        return this.types.contains(type);
+    }
+
+    /// Checks a value entered by the user and brings it into the form stored in files.
+    ///
+    /// @param text the entered value
+    /// @return the value to store, or empty if it is not allowed
+    public Optional<String> normalize(final String text) {
+        final var value = text.strip();
+        return switch (this) {
+            case INPUTS -> integer(value, 2, 4);
+            case DELAY -> integer(value, 1, MAX_DELAY);
+            case INITIAL, VALUE -> value.equals("0") || value.equals("1") ? Optional.of(value) : Optional.empty();
+            case FREQUENCY -> frequency(value);
+            case COLOR -> COLORS.contains(value) ? Optional.of(value) : Optional.empty();
+            case NAME -> value.contains(".") || value.chars().anyMatch(Character::isWhitespace) ? Optional.empty()
+                    : Optional.of(value);
+            case TEXT -> Optional.of(value);
+        };
+    }
+
+    private static Optional<String> integer(final String value, final int min, final int max) {
+        try {
+            final var number = Integer.parseInt(value);
+            return number >= min && number <= max ? Optional.of(String.valueOf(number)) : Optional.empty();
+        } catch (NumberFormatException _) {
+            return Optional.empty();
+        }
+    }
+
+    private static Optional<String> frequency(final String value) {
+        try {
+            final var number = new BigDecimal(value.replace(',', '.'));
+            final var asDouble = number.doubleValue();
+            return asDouble >= MIN_FREQUENCY && asDouble <= MAX_FREQUENCY
+                    ? Optional.of(number.stripTrailingZeros().toPlainString()) : Optional.empty();
+        } catch (NumberFormatException _) {
+            return Optional.empty();
+        }
+    }
+}

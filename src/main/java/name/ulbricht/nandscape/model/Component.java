@@ -45,6 +45,16 @@ public record Component(String id, String type, int x, int y, Map<String, String
         return new Component(this.id, this.type, this.x, this.y, copy);
     }
 
+    /// Returns a copy without a property.
+    ///
+    /// @param name the name of the property
+    /// @return the copy
+    public Component without(final String name) {
+        final var copy = new LinkedHashMap<>(this.properties);
+        copy.remove(name);
+        return new Component(this.id, this.type, this.x, this.y, copy);
+    }
+
     /// Returns a property.
     ///
     /// @param name the name of the property
