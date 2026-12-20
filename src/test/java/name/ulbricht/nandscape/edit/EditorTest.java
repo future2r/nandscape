@@ -1,0 +1,166 @@
+package name.ulbricht.nandscape.edit;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+
+import org.junit.jupiter.api.Test;
+
+import name.ulbricht.nandscape.compile.CircuitLibrary;
+import name.ulbricht.nandscape.edit.Editor.Outcome;
+import name.ulbricht.nandscape.model.Circuit;
+import name.ulbricht.nandscape.model.Component;
+import name.ulbricht.nandscape.model.Endpoint;
+import name.ulbricht.nandscape.model.Point;
+import name.ulbricht.nandscape.model.Project;
+import name.ulbricht.nandscape.model.Projects;
+import name.ulbricht.nandscape.model.Wire;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class EditorTest {
+
+    @Test
+    void gatesHaveTheirPadsOnTheGrid() {
+        final var nand = Footprint.of(Component.of("u1", "nand", 0, 0), Optional.empty());
+        assertEquals(6, nand.width());
+        assertEquals(4, nand.height());
+        assertEquals(List.of(new Footprint.Pad("A", 0, 1, false), new Footprint.Pad("B", 0, 3, false),
+                new Footprint.Pad("Y", 6, 2, true)), nand.pads());
+
+        final var wide = Footprint.of(Component.of("u2", "or", 0, 0).with("inputs", "3"), Optional.empty());
+        assertEquals(6, wide.height());
+        assertEquals(new Footprint.Pad("Y", 6, 3, true), wide.pad("Y").orElseThrow());
+
+        final var chip = Footprint.of(Component.of("x1", "t-ff", 0, 0), Optional.of(Projects.toggleFlipFlop()));
+        assertEquals(8, chip.width());
+        assertEquals(List.of(new Footprint.Pad("C", 0, 1, false), new Footprint.Pad("Q", 8, 1, true)),
+                chip.pads());
+    }
+
+    @Test
+    void newComponentsGetDesignatorsAndRefuseOccupiedPlaces() {
+        final var editor = empty();
+        assertEquals(Optional.of("u1"), editor.place("nand", 10, 10));
+        assertEquals(Optional.of("u2"), editor.place("nor", 20, 10));
+        assertEquals(Optional.of("sw1"), editor.place("switch", 0, 0));
+        assertEquals(Optional.empty(), editor.place("led", 12, 12));
+        assertEquals(3, editor.circuit().components().size());
+        assertEquals("u1", editor.componentAt(13.5, 11.2).orElseThrow().id());
+        assertEquals(new Endpoint.PinEnd("u1", "Y"), editor.endpointAt(16.2, 11.9).orElseThrow());
+        assertTrue(editor.endpointAt(14, 12).isEmpty());
+    }
+
+    @Test
+    void wiresBetweenPadsRunAsZ() {
+        final var editor = empty();
+        editor.place("switch", 0, 0);
+        editor.place("not", 10, 3);
+        assertEquals(Outcome.DONE, editor.connect(pin("sw1.Y"), List.of(), pin("u1.A")));
+        final var wire = editor.circuit().wires().getFirst();
+        assertEquals(List.of(new Point(4, 1), new Point(7, 1), new Point(7, 5), new Point(10, 5)),
+                editor.route(wire));
+        assertEquals(Optional.of(wire), editor.wireAt(7.2, 3));
+        assertEquals(Optional.of(wire), editor.wireAt(5, 1.1));
+        assertTrue(editor.wireAt(5, 3).isEmpty());
+    }
+
+    @Test
+    void fixedCornersAreKept() {
+        final var route = Editor.route(new Point(0, 0), List.of(new Point(5, 8), new Point(9, 8)),
+                new Point(12, 3), true, true);
+        assertEquals(List.of(new Point(0, 0), new Point(5, 0), new Point(5, 8), new Point(9, 8), new Point(9, 3),
+                new Point(12, 3)), route);
+    }
+
+    @Test
+    void twoDriversAreRefused() {
+        final var editor = empty();
+        editor.place("switch", 0, 0);
+        editor.place("switch", 0, 4);
+        editor.place("led", 10, 2);
+        assertEquals(Outcome.DONE, editor.connect(pin("sw1.Y"), List.of(), pin("d1.A")));
+        assertEquals(Outcome.TWO_DRIVERS, editor.connect(pin("sw2.Y"), List.of(), pin("d1.A")));
+        assertEquals(Outcome.TWO_DRIVERS, editor.connect(pin("sw2.Y"), List.of(), pin("sw1.Y")));
+        assertEquals(Outcome.SAME_END, editor.connect(pin("d1.A"), List.of(), pin("d1.A")));
+        assertEquals(1, editor.circuit().wires().size());
+    }
+
+    @Test
+    void connectingToAWireSplitsItWithAJunction() {
+        final var editor = empty();
+        editor.place("switch", 0, 0);
+        editor.place("led", 20, 0);
+        editor.place("led", 20, 6);
+        editor.connect(pin("sw1.Y"), List.of(), pin("d1.A"));
+
+        assertEquals(Outcome.DONE, editor.connectToWire(pin("d2.A"), List.of(new Point(10, 7)),
+                editor.circuit().wires().getFirst(), 9.8, 1.2));
+
+        final var circuit = editor.circuit();
+        assertEquals(1, circuit.junctions().size());
+        final var junction = circuit.junctions().getFirst();
+        assertEquals(new Point(10, 1), new Point(junction.x(), junction.y()));
+        assertEquals(3, circuit.wires().size());
+        final var end = new Endpoint.JunctionEnd(junction.id());
+        assertEquals(new Wire(pin("sw1.Y"), end, List.of()), circuit.wires().get(0));
+        assertEquals(new Wire(end, pin("d1.A"), List.of()), circuit.wires().get(1));
+        assertEquals(List.of(new Point(20, 7), new Point(10, 7), new Point(10, 1)),
+                editor.route(circuit.wires().get(2)));
+    }
+
+    @Test
+    void movingKeepsWiresConnectedAndRefusesOverlaps() {
+        final var editor = empty();
+        editor.place("switch", 0, 0);
+        editor.place("not", 10, 0);
+        editor.place("not", 10, 10);
+        editor.connect(pin("sw1.Y"), List.of(), pin("u1.A"));
+
+        assertEquals(Outcome.OCCUPIED, editor.move(Set.of("u1"), 0, 8));
+        assertEquals(Outcome.DONE, editor.move(Set.of("u1"), 2, 3));
+        final var route = editor.route(editor.circuit().wires().getFirst());
+        assertEquals(new Point(4, 1), route.getFirst());
+        assertEquals(new Point(12, 5), route.getLast());
+    }
+
+    @Test
+    void deletingAComponentRemovesItsWiresAndLonelyJunctions() {
+        final var editor = empty();
+        editor.place("switch", 0, 0);
+        editor.place("led", 20, 0);
+        editor.place("led", 20, 6);
+        editor.connect(pin("sw1.Y"), List.of(), pin("d1.A"));
+        editor.connectToWire(pin("d2.A"), List.of(), editor.circuit().wires().getFirst(), 10, 1);
+
+        editor.delete(Set.of("sw1"), Set.of());
+        assertEquals(2, editor.circuit().wires().size());
+        assertEquals(1, editor.circuit().junctions().size());
+
+        editor.delete(Set.of(), Set.copyOf(editor.circuit().wires()));
+        assertTrue(editor.circuit().wires().isEmpty());
+        assertTrue(editor.circuit().junctions().isEmpty());
+        assertEquals(2, editor.circuit().components().size());
+    }
+
+    @Test
+    void rubberBandFindsWhatLiesInside() {
+        final var editor = empty();
+        editor.place("switch", 0, 0);
+        editor.place("not", 10, 0);
+        assertEquals(Set.of("sw1"), editor.idsInside(-1, -1, 5, 3));
+        assertEquals(Set.of("sw1", "u1"), editor.idsInside(17, 5, -1, -1));
+        assertFalse(editor.idsInside(1, 1, 3, 3).contains("sw1"));
+    }
+
+    private static Editor empty() {
+        return new Editor(new Project("main", List.of(new Circuit("main", "Main", List.of(), List.of(),
+                List.of()))), "main", CircuitLibrary.EMPTY);
+    }
+
+    private static Endpoint pin(final String text) {
+        return Endpoint.parse(text);
+    }
+}

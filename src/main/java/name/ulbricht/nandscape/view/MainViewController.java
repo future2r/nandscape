@@ -7,7 +7,12 @@ import javafx.application.Platform;
 import javafx.fxml.FXML;
 import javafx.scene.control.Label;
 import javafx.scene.control.RadioMenuItem;
+import javafx.scene.control.ToggleButton;
+import javafx.scene.input.ClipboardContent;
+import javafx.scene.input.TransferMode;
 import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
 
 import name.ulbricht.nandscape.settings.Appearance;
 import name.ulbricht.nandscape.settings.Settings;
@@ -28,6 +33,16 @@ public final class MainViewController {
     private RadioMenuItem darkMenuItem;
     @FXML
     private Label statusLabel;
+    @FXML
+    private Label simulationLabel;
+    @FXML
+    private StackPane board;
+    @FXML
+    private VBox palette;
+    @FXML
+    private ToggleButton runButton;
+
+    private BoardView boardView;
 
     /// Creates the controller; called by the FXML loader.
     public MainViewController() {
@@ -37,6 +52,7 @@ public final class MainViewController {
     @FXML
     private void initialize() {
         this.statusLabel.textProperty().bind(this.viewModel.statusProperty());
+        initializeBoard();
         initializeAppearance();
     }
 
@@ -65,6 +81,55 @@ public final class MainViewController {
     @FXML
     private void handleExit() {
         Platform.exit();
+    }
+
+    @FXML
+    private void handleDelete() {
+        this.viewModel.board().deleteSelection();
+    }
+
+    @FXML
+    private void handleSelectAll() {
+        this.viewModel.board().selectAll();
+    }
+
+    @FXML
+    private void handleFit() {
+        this.boardView.fit();
+    }
+
+    @FXML
+    private void handleRun() {
+        this.viewModel.board().toggleRunning();
+    }
+
+    @FXML
+    private void handleStep() {
+        this.viewModel.board().step();
+    }
+
+    /// Returns the circuit board.
+    ///
+    /// @return the board view
+    BoardView getBoardView() {
+        return this.boardView;
+    }
+
+    private void initializeBoard() {
+        final var model = this.viewModel.board();
+        this.boardView = new BoardView(model);
+        this.board.getChildren().add(this.boardView);
+        this.simulationLabel.textProperty().bind(model.simulationStatusProperty());
+        model.runningProperty().subscribe(this.runButton::setSelected);
+        for (final var item : this.palette.lookupAll(".palette-item")) {
+            item.setOnDragDetected(e -> {
+                final var dragboard = item.startDragAndDrop(TransferMode.COPY);
+                final var content = new ClipboardContent();
+                content.putString(BoardView.DRAG_PREFIX + item.getUserData());
+                dragboard.setContent(content);
+                e.consume();
+            });
+        }
     }
 
     private void initializeAppearance() {

@@ -92,6 +92,21 @@ class MainViewTest {
     }
 
     @Test
+    void boardShowsTheCircuitOfTheViewModel() throws Exception {
+        onFxThread(() -> {
+            final var window = new Window();
+            drawLatch(window.viewModel.board());
+            window.layout();
+            final var boardView = window.loader.<MainViewController>getController().getBoardView();
+            assertTrue(boardView.getWidth() > 0);
+            boardView.fit();
+            assertTrue(boardView.getZoom() > 1, "zoom " + boardView.getZoom());
+            assertEquals(8, window.viewModel.board().editor().circuit().components().size());
+            return null;
+        });
+    }
+
+    @Test
     void appearanceMenuSetsTheColorScheme() throws Exception {
         onFxThread(() -> {
             final var window = new Window();
@@ -160,9 +175,43 @@ class MainViewTest {
         return onFxThread(() -> {
             final var window = new Window();
             window.viewModel.appearanceProperty().set(appearance);
+            drawLatch(window.viewModel.board());
             window.layout();
+            window.loader.<MainViewController>getController().getBoardView().fit();
             return window.scene.snapshot(null);
         });
+    }
+
+    /// Draws an SR latch from two NOR gates with switches and LEDs, as in the milestone test, and sets it.
+    private static void drawLatch(final BoardViewModel board) {
+        board.drop("switch", 2, 1);
+        board.drop("switch", 2, 11);
+        board.drop("nor", 13, 2);
+        board.drop("nor", 13, 12);
+        board.drop("led", 23.5, 2);
+        board.drop("led", 23.5, 12);
+        board.drop("clock", 2.5, 20);
+        board.drop("not", 13, 20);
+        // every wire: start, the corners clicked on the way, end
+        final double[][] wires = {
+            {4, 1, 10, 1}, {4, 11, 10, 11}, {16, 2, 22, 2}, {16, 12, 22, 12},
+            {16, 2, 18, 6, 8, 6, 8, 13, 10, 13}, {16, 12, 19, 8, 7, 8, 7, 3, 10, 3},
+            {5, 20, 10, 20}};
+        for (final var wire : wires) {
+            board.pressed(wire[0], wire[1], false);
+            board.released(wire[0], wire[1]);
+            for (var index = 2; index < wire.length; index += 2) {
+                board.pressed(wire[index], wire[index + 1], false);
+                board.released(wire[index], wire[index + 1]);
+            }
+        }
+        board.toggleRunning();
+        board.pressed(1, 11, false);
+        board.released(1, 11);
+        board.frame();
+        board.toggleRunning();
+        board.pressed(13, 22, false);
+        board.released(13, 22);
     }
 
     private static <T> T onFxThread(final Callable<T> action) throws Exception {

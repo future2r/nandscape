@@ -1,14 +1,24 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
+<?import javafx.scene.control.Button?>
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.Menu?>
 <?import javafx.scene.control.MenuBar?>
 <?import javafx.scene.control.MenuItem?>
 <?import javafx.scene.control.RadioMenuItem?>
+<?import javafx.scene.control.ScrollPane?>
+<?import javafx.scene.control.SeparatorMenuItem?>
+<?import javafx.scene.control.TitledPane?>
+<?import javafx.scene.control.ToggleButton?>
 <?import javafx.scene.control.ToggleGroup?>
+<?import javafx.scene.control.ToolBar?>
+<?import javafx.scene.control.Tooltip?>
 <?import javafx.scene.layout.BorderPane?>
+<?import javafx.scene.layout.FlowPane?>
 <?import javafx.scene.layout.HBox?>
-<?import javafx.scene.layout.Pane?>
+<?import javafx.scene.layout.Region?>
+<?import javafx.scene.layout.StackPane?>
+<?import javafx.scene.layout.VBox?>
 <?import name.ulbricht.nandscape.view.MainViewModel?>
 
 <BorderPane xmlns="http://javafx.com/javafx/27" xmlns:fx="http://javafx.com/fxml/1"
@@ -20,30 +30,92 @@
     </fx:define>
 
     <top>
-        <MenuBar useSystemMenuBar="true">
-            <Menu text="%menu.file">
-                <MenuItem text="%menu.file.exit" onAction="#handleExit" />
-            </Menu>
-            <Menu text="%menu.view">
-                <Menu text="%menu.view.appearance">
-                    <RadioMenuItem fx:id="systemMenuItem" text="%menu.view.appearance.system"
-                        toggleGroup="$appearanceGroup" />
-                    <RadioMenuItem fx:id="lightMenuItem" text="%menu.view.appearance.light"
-                        toggleGroup="$appearanceGroup" />
-                    <RadioMenuItem fx:id="darkMenuItem" text="%menu.view.appearance.dark"
-                        toggleGroup="$appearanceGroup" />
+        <VBox>
+            <MenuBar useSystemMenuBar="true">
+                <Menu text="%menu.file">
+                    <MenuItem text="%menu.file.exit" onAction="#handleExit" />
                 </Menu>
-            </Menu>
-        </MenuBar>
+                <Menu text="%menu.edit">
+                    <MenuItem fx:id="deleteMenuItem" text="%menu.edit.delete" onAction="#handleDelete"
+                        accelerator="Delete" />
+                    <SeparatorMenuItem />
+                    <MenuItem fx:id="selectAllMenuItem" text="%menu.edit.selectAll" onAction="#handleSelectAll"
+                        accelerator="Shortcut+A" />
+                </Menu>
+                <Menu text="%menu.view">
+                    <MenuItem fx:id="fitMenuItem" text="%menu.view.fit" onAction="#handleFit"
+                        accelerator="Shortcut+0" />
+                    <SeparatorMenuItem />
+                    <Menu text="%menu.view.appearance">
+                        <RadioMenuItem fx:id="systemMenuItem" text="%menu.view.appearance.system"
+                            toggleGroup="$appearanceGroup" />
+                        <RadioMenuItem fx:id="lightMenuItem" text="%menu.view.appearance.light"
+                            toggleGroup="$appearanceGroup" />
+                        <RadioMenuItem fx:id="darkMenuItem" text="%menu.view.appearance.dark"
+                            toggleGroup="$appearanceGroup" />
+                    </Menu>
+                </Menu>
+                <Menu text="%menu.simulation">
+                    <MenuItem fx:id="runMenuItem" text="%menu.simulation.run" onAction="#handleRun"
+                        accelerator="F5" />
+                    <MenuItem fx:id="stepMenuItem" text="%menu.simulation.step" onAction="#handleStep"
+                        accelerator="F6" />
+                </Menu>
+            </MenuBar>
+            <ToolBar>
+                <ToggleButton fx:id="runButton" text="%toolbar.run" onAction="#handleRun" styleClass="run-button">
+                    <tooltip>
+                        <Tooltip text="%toolbar.run.tooltip" />
+                    </tooltip>
+                </ToggleButton>
+                <Button fx:id="stepButton" text="%toolbar.step" onAction="#handleStep">
+                    <tooltip>
+                        <Tooltip text="%toolbar.step.tooltip" />
+                    </tooltip>
+                </Button>
+            </ToolBar>
+        </VBox>
     </top>
 
+    <left>
+        <ScrollPane fx:id="paletteScroll" fitToWidth="true" styleClass="palette-scroll" prefWidth="190">
+            <VBox fx:id="palette" styleClass="palette">
+                <TitledPane text="%palette.gates">
+                    <FlowPane styleClass="palette-group">
+                        <Label text="%palette.not" userData="not" styleClass="palette-item" />
+                        <Label text="%palette.and" userData="and" styleClass="palette-item" />
+                        <Label text="%palette.or" userData="or" styleClass="palette-item" />
+                        <Label text="%palette.nand" userData="nand" styleClass="palette-item" />
+                        <Label text="%palette.nor" userData="nor" styleClass="palette-item" />
+                        <Label text="%palette.xor" userData="xor" styleClass="palette-item" />
+                    </FlowPane>
+                </TitledPane>
+                <TitledPane text="%palette.io">
+                    <FlowPane styleClass="palette-group">
+                        <Label text="%palette.switch" userData="switch" styleClass="palette-item" />
+                        <Label text="%palette.button" userData="button" styleClass="palette-item" />
+                        <Label text="%palette.clock" userData="clock" styleClass="palette-item" />
+                        <Label text="%palette.constant" userData="constant" styleClass="palette-item" />
+                        <Label text="%palette.led" userData="led" styleClass="palette-item" />
+                        <Label text="%palette.sevenSegment" userData="seven-segment" styleClass="palette-item" />
+                        <Label text="%palette.inputPin" userData="input-pin" styleClass="palette-item" />
+                        <Label text="%palette.outputPin" userData="output-pin" styleClass="palette-item" />
+                        <Label text="%palette.note" userData="note" styleClass="palette-item" />
+                    </FlowPane>
+                </TitledPane>
+            </VBox>
+        </ScrollPane>
+    </left>
+
     <center>
-        <Pane fx:id="board" styleClass="board" />
+        <StackPane fx:id="board" styleClass="board" />
     </center>
 
     <bottom>
         <HBox styleClass="status-bar">
             <Label fx:id="statusLabel" />
+            <Region HBox.hgrow="ALWAYS" />
+            <Label fx:id="simulationLabel" />
         </HBox>
     </bottom>
 </BorderPane>

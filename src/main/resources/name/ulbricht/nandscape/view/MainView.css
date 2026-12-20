@@ -15,6 +15,8 @@
     -nandscape-glass-box: #d4a94c;
     -nandscape-selection: #5ee7ff;
     -nandscape-segment-on: #ff3b2f;
+    -nandscape-led-green: #3dff7a;
+    -nandscape-led-yellow: #ffd53b;
 }
 
 /* The other colors of Modena are derived from these. */
@@ -35,6 +37,48 @@
 
 .board {
     -fx-background-color: -nandscape-pcb-board;
+}
+
+.board-view {
+    -board-color: -nandscape-pcb-board;
+    -silkscreen-color: -nandscape-pcb-silkscreen;
+    -low-color: -nandscape-signal-low;
+    -high-color: -nandscape-signal-high;
+    -unknown-color: -nandscape-signal-unknown;
+    -chip-color: -nandscape-chip-body;
+    -marking-color: -nandscape-chip-marking;
+    -lead-color: -nandscape-chip-lead;
+    -gold-color: -nandscape-glass-box;
+    -selection-color: -nandscape-selection;
+    -red-color: -nandscape-segment-on;
+    -green-color: -nandscape-led-green;
+    -yellow-color: -nandscape-led-yellow;
+}
+
+.palette {
+    -fx-spacing: 4;
+    -fx-padding: 6;
+}
+
+.palette-group {
+    -fx-hgap: 6;
+    -fx-vgap: 6;
+    -fx-padding: 6;
+}
+
+.palette-item {
+    -fx-background-color: -nandscape-chip-body;
+    -fx-background-radius: 3;
+    -fx-text-fill: -nandscape-chip-lead;
+    -fx-font-weight: bold;
+    -fx-padding: 5 9;
+    -fx-border-color: transparent;
+    -fx-border-radius: 3;
+    -fx-cursor: hand;
+}
+
+.palette-item:hover {
+    -fx-border-color: -nandscape-selection;
 }
 
 .status-bar {

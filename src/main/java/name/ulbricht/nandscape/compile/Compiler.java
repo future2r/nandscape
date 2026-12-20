@@ -111,9 +111,7 @@ public final class Compiler {
             }
             final var pins = new HashMap<String, Net>();
             for (final var key : this.terminals.keySet()) {
-                if (key.indexOf('.') >= 0) {
-                    pins.put(key, builder.net(names.get(root(key))));
-                }
+                pins.put(key, builder.net(names.get(root(key))));
             }
             return new Compilation(builder.build(), pins, openInputs);
         }

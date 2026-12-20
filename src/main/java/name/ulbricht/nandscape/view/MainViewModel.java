@@ -17,10 +17,9 @@ public final class MainViewModel {
 
     private final ReadOnlyStringWrapper title =
             new ReadOnlyStringWrapper(this, "title", Messages.format("application.title"));
-    private final ReadOnlyStringWrapper status =
-            new ReadOnlyStringWrapper(this, "status", Messages.format("status.ready"));
     private final ObjectProperty<Appearance> appearance =
             new SimpleObjectProperty<>(this, "appearance", Appearance.SYSTEM);
+    private final BoardViewModel board = new BoardViewModel(System::nanoTime);
 
     /// Creates the view model of an empty window; called by the FXML loader.
     public MainViewModel() {
@@ -34,11 +33,11 @@ public final class MainViewModel {
         return this.title.getReadOnlyProperty();
     }
 
-    /// The text of the status bar.
+    /// The hint in the status bar.
     ///
     /// @return the observable text
     public ReadOnlyStringProperty statusProperty() {
-        return this.status.getReadOnlyProperty();
+        return this.board.hintProperty();
     }
 
     /// The color scheme of the window.
@@ -46,6 +45,13 @@ public final class MainViewModel {
     /// @return the property
     public ObjectProperty<Appearance> appearanceProperty() {
         return this.appearance;
+    }
+
+    /// Returns the circuit board with the simulation.
+    ///
+    /// @return the view model of the board
+    public BoardViewModel board() {
+        return this.board;
     }
 
     /// Takes over the stored settings.
