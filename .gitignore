@@ -1,0 +1,26 @@
+# Maven build output
+target/
+
+# IDEs and editors
+.idea/
+*.iml
+.vscode/
+*.code-workspace
+.classpath
+.project
+.settings/
+.factorypath
+nbproject/
+nbactions.xml
+
+# Claude Code (CLAUDE.md is committed)
+.claude/
+
+# Operating systems
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Plan and mockups stay local; only the rendered screenshot is committed
+docs/*
+!docs/screenshot.png

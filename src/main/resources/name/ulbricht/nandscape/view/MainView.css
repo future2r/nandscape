@@ -1,0 +1,43 @@
+/*
+ * The colors of the application. The light scheme uses the colors of Modena, the default style of JavaFX.
+ * The circuit board stays green in both schemes: it is the material, not the background.
+ */
+.root {
+    -nandscape-pcb-board: #1c6b44;
+    -nandscape-pcb-board-deep: #13502f;
+    -nandscape-pcb-silkscreen: #f1f0e8;
+    -nandscape-signal-low: #3f9867;
+    -nandscape-signal-high: #f3c24e;
+    -nandscape-signal-unknown: #ff5f52;
+    -nandscape-chip-body: #1b1c1f;
+    -nandscape-chip-marking: #aeb4ba;
+    -nandscape-chip-lead: #c3cad0;
+    -nandscape-glass-box: #d4a94c;
+    -nandscape-selection: #5ee7ff;
+    -nandscape-segment-on: #ff3b2f;
+}
+
+/* The other colors of Modena are derived from these. */
+@media (prefers-color-scheme: dark) {
+    .root {
+        -fx-base: #34393a;
+        -fx-background: #1e2321;
+        -fx-control-inner-background: #181c1a;
+        -fx-control-inner-background-alt: #1e2320;
+        -fx-accent: #2f8f68;
+        -fx-default-button: #2f8f68;
+        -fx-focus-color: #5fd3a5;
+        -fx-faint-focus-color: #5fd3a522;
+        -fx-selection-bar-non-focused: #3f4643;
+        -fx-box-border: #434a47;
+    }
+}
+
+.board {
+    -fx-background-color: -nandscape-pcb-board;
+}
+
+.status-bar {
+    -fx-padding: 4 10;
+    -fx-border-color: -fx-box-border transparent transparent transparent;
+}
