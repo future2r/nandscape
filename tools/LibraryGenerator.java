@@ -507,6 +507,27 @@ public final class LibraryGenerator {
                 .net("a0.Y", "u1.A", "u4.B", "u6.B").net("a1.Y", "u2.A", "u5.A", "u6.A")
                 .net("u1.Y", "u3.B", "u5.B").net("u2.Y", "u3.A", "u4.A")
                 .net("u3.Y", "y0.A").net("u4.Y", "y1.A").net("u5.Y", "y2.A").net("u6.Y", "y3.A"));
+        // Yk is the AND of every address bit or its inverse, after the bits of k: A2 on input A, A0 on input C
+        final var decoder = new Def("decoder-3to8", "3-to-8 decoder");
+        final var direct = new ArrayList<List<String>>();
+        final var inverted = new ArrayList<List<String>>();
+        for (var i = 0; i < 3; i++) {
+            decoder.in("a" + i, "A" + i, 0, 4 * i).part("n" + i, "not", 1, 12 + 6 * i);
+            direct.add(new ArrayList<>(List.of("n" + i + ".A")));
+            inverted.add(new ArrayList<>());
+        }
+        for (var k = 0; k < 8; k++) {
+            decoder.part("u" + k, "and", 2, 8 * k, "inputs", "3").out("y" + k, "Y" + k, 3, 8 * k + 2)
+                    .net("u" + k + ".Y", "y" + k + ".A");
+            for (var i = 0; i < 3; i++) {
+                ((k >> i & 1) == 1 ? direct : inverted).get(i).add("u" + k + "." + "CBA".charAt(i));
+            }
+        }
+        for (var i = 0; i < 3; i++) {
+            decoder.net("a" + i + ".Y", direct.get(i).toArray(String[]::new))
+                    .net("n" + i + ".Y", inverted.get(i).toArray(String[]::new));
+        }
+        all.add(decoder);
         all.add(new Def("rs-latch-nor", "RS latch (NOR)")
                 .in("s", "S", 0, 0).in("r", "R", 0, 4)
                 .part("u1", "nor", 1, 0).part("u2", "nor", 1, 8)
@@ -688,6 +709,7 @@ public final class LibraryGenerator {
         all.add(glitch("glitch-ripple", "Glitch 1: ripple counter", false, false));
         all.add(glitch("glitch-synchronous", "Glitch 2: synchronous counter", true, false));
         all.add(glitch("glitch-register", "Glitch 3: output register", true, true));
+        all.add(romMatrix());
         return all;
     }
 
@@ -780,6 +802,47 @@ public final class LibraryGenerator {
             }
         }
         nets.forEach((from, to) -> def.net(from, to.toArray(String[]::new)));
+        return def;
+    }
+
+    /// The digits 0 to 9 in 5×7 dots, one row per word from the top, the left dot in bit 4.
+    static final int[][] DIGITS = {
+        {14, 17, 19, 21, 25, 17, 14}, {4, 12, 4, 4, 4, 4, 14}, {14, 17, 1, 2, 4, 8, 31}, {31, 2, 4, 2, 1, 17, 14},
+        {2, 6, 10, 18, 31, 2, 2}, {31, 16, 30, 1, 1, 17, 14}, {6, 8, 16, 30, 17, 17, 14}, {31, 1, 2, 4, 8, 8, 8},
+        {14, 17, 17, 14, 17, 17, 14}, {14, 17, 17, 15, 1, 2, 12}};
+
+    /// A digit on a 5×7 dot matrix: a slow decade counter selects the character (A3 to A6 of the ROM), a fast
+    /// counter the row (A0 to A2); the ROM drives the columns, the decoder the rows. Every character takes a block
+    /// of 8 words, the eighth stays empty.
+    static Def romMatrix() {
+        var content = RomContent.EMPTY;
+        for (var digit = 0; digit < DIGITS.length; digit++) {
+            for (var row = 0; row < DIGITS[digit].length; row++) {
+                content = content.with(8 * digit + row, DIGITS[digit][row]);
+            }
+        }
+        final var def = new Def("rom-matrix", "Digit on a dot matrix")
+                .part("y2", "clock", 0, 0, "frequency", "1000").part("y1", "clock", 0, 16)
+                .part("k1", "constant", 0, 24)
+                .part("x2", "lib:counter-4bit", 1, 0).part("x1", "lib:decade-counter", 1, 16)
+                .part("x3", "lib:decoder-3to8", 2, 0)
+                .part("rom1", "rom", 2, 18, "address-bits", "7", "data-bits", "5", "delay", "10", "content",
+                        content.format())
+                .part("ds1", "dot-matrix", 3, 4)
+                .net("y2.Y", "x2.C").net("y1.Y", "x1.C").net("k1.Y", "x2.R", "x1.R");
+        for (var i = 0; i < 3; i++) {
+            def.net("x2.Q" + i, "x3.A" + i, "rom1.A" + i);
+        }
+        for (var i = 0; i < 4; i++) {
+            def.net("x1.Q" + i, "rom1.A" + (i + 3));
+        }
+        for (var row = 0; row < 7; row++) {
+            def.part("tp" + (row + 1), "probe", 3, 20 + 3 * row, "name", "R" + row)
+                    .net("x3.Y" + row, "ds1.R" + row, "tp" + (row + 1) + ".A");
+        }
+        for (var column = 0; column < 5; column++) {
+            def.net("rom1.D" + column, "ds1.C" + column);
+        }
         return def;
     }
 

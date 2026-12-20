@@ -8,6 +8,7 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 import name.ulbricht.nandscape.model.PrimitiveType;
+import name.ulbricht.nandscape.model.RomContent;
 
 /// The properties a user can set on a primitive, with their allowed values. A property that is set to its default
 /// is not stored.
@@ -19,7 +20,7 @@ public enum Property {
 
     /// The delay of a gate in ticks: 1 to 1000.
     DELAY("delay", "1", Set.of(PrimitiveType.NOT, PrimitiveType.AND, PrimitiveType.OR, PrimitiveType.NAND,
-            PrimitiveType.NOR, PrimitiveType.XOR)),
+            PrimitiveType.NOR, PrimitiveType.XOR, PrimitiveType.ROM)),
 
     /// The value of a switch at power-up: 0 or 1.
     INITIAL("initial", "0", Set.of(PrimitiveType.SWITCH)),
@@ -30,8 +31,8 @@ public enum Property {
     /// The value of a constant: 0 or 1.
     VALUE("value", "0", Set.of(PrimitiveType.CONSTANT)),
 
-    /// The color of an LED: `red`, `green` or `yellow`.
-    COLOR("color", "red", Set.of(PrimitiveType.LED)),
+    /// The color of an LED or a dot matrix: `red`, `green` or `yellow`.
+    COLOR("color", "red", Set.of(PrimitiveType.LED, PrimitiveType.DOT_MATRIX)),
 
     /// The name of a pin of a circuit or of a probe; empty for the id of the component.
     NAME("name", "", Set.of(PrimitiveType.INPUT_PIN, PrimitiveType.OUTPUT_PIN, PrimitiveType.PROBE)),
@@ -46,15 +47,31 @@ public enum Property {
     LAMPS("lamps", "3", Set.of(PrimitiveType.TRAFFIC_LIGHT)),
 
     /// The text of a note.
-    TEXT("text", "", Set.of(PrimitiveType.NOTE));
+    TEXT("text", "", Set.of(PrimitiveType.NOTE)),
+
+    /// The number of address bits of a ROM: 1 to 8.
+    ADDRESS_BITS("address-bits", "4", Set.of(PrimitiveType.ROM)),
+
+    /// The number of data bits of a ROM: 1 to 8.
+    DATA_BITS("data-bits", "4", Set.of(PrimitiveType.ROM)),
+
+    /// The words of a ROM, as described in [RomContent].
+    CONTENT(RomContent.PROPERTY, "", Set.of(PrimitiveType.ROM)),
+
+    /// The size of a dot matrix: `5x7` or `8x8`.
+    SIZE("size", "5x7", Set.of(PrimitiveType.DOT_MATRIX));
 
     /// The colors an LED can have.
     public static final List<String> COLORS = List.of("red", "green", "yellow");
+
+    /// The sizes a dot matrix can have, columns × rows.
+    public static final List<String> SIZES = List.of("5x7", "8x8");
 
     private static final double MIN_FREQUENCY = 0.1;
     private static final double MAX_FREQUENCY = 1000;
     private static final int MAX_DELAY = 1000;
     private static final int MAX_BIT = 15;
+    private static final int MAX_BITS = 8;
     private static final Pattern WHOLE_DIGIT = Pattern.compile("\\d?");
     private static final Pattern TWO_DIGITS = Pattern.compile("\\d{0,2}");
     private static final Pattern WHOLE_NUMBER = Pattern.compile("\\d{0,4}");
@@ -109,12 +126,12 @@ public enum Property {
     /// @return `true` if the text may stand in the field
     public boolean accepts(final String text) {
         return switch (this) {
-            case INPUTS, LAMPS -> WHOLE_DIGIT.matcher(text).matches();
+            case INPUTS, LAMPS, ADDRESS_BITS, DATA_BITS -> WHOLE_DIGIT.matcher(text).matches();
             case DELAY -> WHOLE_NUMBER.matcher(text).matches();
             case FREQUENCY -> DECIMAL_NUMBER.matcher(text).matches();
             case NAME, GROUP -> NAME_PATTERN.matcher(text).matches();
             case BIT -> TWO_DIGITS.matcher(text).matches();
-            case INITIAL, VALUE, COLOR, TEXT -> true;
+            case INITIAL, VALUE, COLOR, TEXT, CONTENT, SIZE -> true;
         };
     }
 
@@ -132,6 +149,9 @@ public enum Property {
             case FREQUENCY -> frequency(value);
             case COLOR -> COLORS.contains(value) ? Optional.of(value) : Optional.empty();
             case BIT -> integer(value, 0, MAX_BIT);
+            case ADDRESS_BITS, DATA_BITS -> integer(value, 1, MAX_BITS);
+            case SIZE -> SIZES.contains(value) ? Optional.of(value) : Optional.empty();
+            case CONTENT -> content(value);
             case NAME, GROUP -> value.contains(".") || value.chars().anyMatch(Character::isWhitespace)
                     ? Optional.empty()
                     : Optional.of(value);
@@ -144,6 +164,14 @@ public enum Property {
             final var number = Integer.parseInt(value);
             return number >= min && number <= max ? Optional.of(String.valueOf(number)) : Optional.empty();
         } catch (NumberFormatException _) {
+            return Optional.empty();
+        }
+    }
+
+    private static Optional<String> content(final String value) {
+        try {
+            return Optional.of(RomContent.parse(value).format());
+        } catch (IllegalArgumentException _) {
             return Optional.empty();
         }
     }

@@ -55,6 +55,8 @@
                             onAction="#handleExample" />
                         <MenuItem text="%example.glitch-register" userData="glitch-register"
                             onAction="#handleExample" />
+                        <SeparatorMenuItem />
+                        <MenuItem text="%example.rom-matrix" userData="rom-matrix" onAction="#handleExample" />
                     </Menu>
                     <SeparatorMenuItem />
                     <MenuItem text="%menu.file.save" onAction="#handleSave" accelerator="Shortcut+S" />
@@ -153,6 +155,7 @@
                         <Label text="%palette.nand" userData="nand" styleClass="palette-item" />
                         <Label text="%palette.nor" userData="nor" styleClass="palette-item" />
                         <Label text="%palette.xor" userData="xor" styleClass="palette-item" />
+                        <Label text="%palette.rom" userData="rom" styleClass="palette-item" />
                     </VBox>
                 </TitledPane>
                 <TitledPane text="%palette.io">
@@ -165,6 +168,7 @@
                         <Label text="%palette.led" userData="led" styleClass="palette-item" />
                         <Label text="%palette.trafficLight" userData="traffic-light" styleClass="palette-item" />
                         <Label text="%palette.sevenSegment" userData="seven-segment" styleClass="palette-item" />
+                        <Label text="%palette.dotMatrix" userData="dot-matrix" styleClass="palette-item" />
                         <Label text="%palette.probe" userData="probe" styleClass="palette-item" />
                         <Label text="%palette.inputPin" userData="input-pin" styleClass="palette-item" />
                         <Label text="%palette.outputPin" userData="output-pin" styleClass="palette-item" />
@@ -178,6 +182,7 @@
                         <Label text="%library.adder-4bit" userData="lib:adder-4bit" styleClass="palette-item" />
                         <Label text="%library.mux-2" userData="lib:mux-2" styleClass="palette-item" />
                         <Label text="%library.decoder-2to4" userData="lib:decoder-2to4" styleClass="palette-item" />
+                        <Label text="%library.decoder-3to8" userData="lib:decoder-3to8" styleClass="palette-item" />
                         <Label text="%library.rs-latch-nor" userData="lib:rs-latch-nor" styleClass="palette-item" />
                         <Label text="%library.rs-latch-nand" userData="lib:rs-latch-nand" styleClass="palette-item" />
                         <Label text="%library.d-latch" userData="lib:d-latch" styleClass="palette-item" />
@@ -201,7 +206,7 @@
     </left>
 
     <right>
-        <ScrollPane fitToWidth="true" styleClass="properties-scroll" prefWidth="220">
+        <ScrollPane fitToWidth="true" styleClass="properties-scroll" prefWidth="240">
             <VBox styleClass="properties">
                 <Label fx:id="propertiesHeading" styleClass="properties-heading" wrapText="true" />
                 <Label fx:id="propertiesDetails" wrapText="true" />
@@ -246,6 +251,37 @@
                 <VBox fx:id="textRow" styleClass="property-row">
                     <Label text="%properties.text" />
                     <TextField fx:id="textField" />
+                </VBox>
+                <VBox fx:id="sizeRow" styleClass="property-row">
+                    <Label text="%properties.size" />
+                    <ChoiceBox fx:id="sizeChoice" maxWidth="Infinity" />
+                </VBox>
+                <VBox fx:id="addressBitsRow" styleClass="property-row">
+                    <Label text="%properties.addressBits" />
+                    <ChoiceBox fx:id="addressBitsChoice" />
+                </VBox>
+                <VBox fx:id="dataBitsRow" styleClass="property-row">
+                    <Label text="%properties.dataBits" />
+                    <ChoiceBox fx:id="dataBitsChoice" />
+                </VBox>
+                <VBox fx:id="contentRow" styleClass="property-row">
+                    <Label text="%properties.content" />
+                    <ChoiceBox fx:id="romViewChoice" maxWidth="Infinity" />
+                    <HBox fx:id="romBaseBox" styleClass="rom-base">
+                        <Label text="%properties.content.base" />
+                        <ChoiceBox fx:id="romBaseChoice" />
+                    </HBox>
+                    <VBox fx:id="romContentPane" />
+                    <HBox styleClass="rom-format">
+                        <fx:define>
+                            <ToggleGroup fx:id="romFormatGroup" />
+                        </fx:define>
+                        <ToggleButton fx:id="romHexButton" text="%properties.content.hex"
+                            toggleGroup="$romFormatGroup" />
+                        <ToggleButton fx:id="romBinaryButton" text="%properties.content.binary"
+                            toggleGroup="$romFormatGroup" />
+                    </HBox>
+                    <Label text="%properties.content.hint" wrapText="true" styleClass="property-hint" />
                 </VBox>
             </VBox>
         </ScrollPane>

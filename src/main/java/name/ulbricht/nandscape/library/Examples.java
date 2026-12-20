@@ -15,7 +15,7 @@ public final class Examples {
 
     /// The ids of the examples, in the order the menu shows them.
     public static final List<String> IDS = List.of("counter-with-display", "nor-latch", "adder-with-switches",
-            "traffic-light", "glitch-ripple", "glitch-synchronous", "glitch-register");
+            "traffic-light", "glitch-ripple", "glitch-synchronous", "glitch-register", "rom-matrix");
 
     private static final String FOLDER = "/name/ulbricht/nandscape/examples/";
 

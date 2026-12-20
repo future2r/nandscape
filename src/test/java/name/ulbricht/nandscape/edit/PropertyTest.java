@@ -41,7 +41,7 @@ class PropertyTest {
         assertTrue(Property.NAME.appliesTo(PrimitiveType.OUTPUT_PIN));
         assertFalse(Property.COLOR.appliesTo(PrimitiveType.SWITCH));
         assertEquals(Optional.of(Property.FREQUENCY), Property.of("frequency"));
-        assertEquals(Optional.empty(), Property.of("size"));
+        assertEquals(Optional.empty(), Property.of("width"));
     }
 
     @Test
@@ -68,7 +68,7 @@ class PropertyTest {
         assertEquals(Optional.empty(), Property.LAMPS.normalize("4"));
         assertEquals(List.of("R", "G"), PrimitiveType.TRAFFIC_LIGHT.inputs(2));
         assertEquals(List.of("R", "Y", "G"), PrimitiveType.TRAFFIC_LIGHT.inputs(3));
-        assertEquals(List.of("Y"), PrimitiveType.POWER_ON_RESET.outputs());
+        assertEquals(List.of("Y"), PrimitiveType.POWER_ON_RESET.outputs(0));
     }
 
     @Test

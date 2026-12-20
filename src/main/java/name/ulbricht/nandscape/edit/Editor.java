@@ -21,6 +21,7 @@ import name.ulbricht.nandscape.model.Junction;
 import name.ulbricht.nandscape.model.Point;
 import name.ulbricht.nandscape.model.PrimitiveType;
 import name.ulbricht.nandscape.model.Project;
+import name.ulbricht.nandscape.model.RomContent;
 import name.ulbricht.nandscape.model.Wire;
 
 /// Edits one circuit of a project. The model is immutable; every change replaces the circuit in the project.
@@ -39,7 +40,8 @@ public final class Editor {
             Map.entry(PrimitiveType.LED, "d"), Map.entry(PrimitiveType.SEVEN_SEGMENT, "ds"),
             Map.entry(PrimitiveType.INPUT_PIN, "p"), Map.entry(PrimitiveType.OUTPUT_PIN, "p"),
             Map.entry(PrimitiveType.NOTE, "t"), Map.entry(PrimitiveType.PROBE, "tp"),
-            Map.entry(PrimitiveType.TRAFFIC_LIGHT, "tl"), Map.entry(PrimitiveType.POWER_ON_RESET, "por"));
+            Map.entry(PrimitiveType.TRAFFIC_LIGHT, "tl"), Map.entry(PrimitiveType.POWER_ON_RESET, "por"),
+            Map.entry(PrimitiveType.ROM, "rom"), Map.entry(PrimitiveType.DOT_MATRIX, "ds"));
     private static final String INSTANCE_PREFIX = "x";
     private static final String JUNCTION_PREFIX = "j";
     private static final String PIN_NAME = "name";
@@ -477,8 +479,8 @@ public final class Editor {
         if (value.isEmpty()) {
             return Outcome.INVALID;
         }
-        final var changed = value.get().equals(property.get().defaultValue()) ? component.get().without(key)
-                : component.get().with(key, value.get());
+        final var changed = fitContent(value.get().equals(property.get().defaultValue())
+                ? component.get().without(key) : component.get().with(key, value.get()));
         final var pin = changed.primitive().filter(PrimitiveType::isPin).isPresent();
         if (property.get() == Property.NAME && circuit.components().stream()
                 .filter(c -> !c.id().equals(componentId) && (pin ? c.primitive().filter(PrimitiveType::isPin)
@@ -506,6 +508,28 @@ public final class Editor {
         replace(new Circuit(circuit.id(), circuit.name(), base.components().stream()
                 .map(c -> c.id().equals(componentId) ? changed : c).toList(), base.junctions(), wires));
         return Outcome.DONE;
+    }
+
+    /// Cuts the content of a ROM to its address and data bits. If the content or one of the numbers of bits is not
+    /// valid, everything stays as it is, so that the compiler reports it and nothing is lost.
+    private static Component fitContent(final Component component) {
+        if (component.primitive().filter(PrimitiveType.ROM::equals).isEmpty()
+                || !isValid(component, Property.ADDRESS_BITS) || !isValid(component, Property.DATA_BITS)) {
+            return component;
+        }
+        final RomContent parsed;
+        try {
+            parsed = RomContent.parse(component.property(RomContent.PROPERTY).orElse(""));
+        } catch (IllegalArgumentException _) {
+            return component;
+        }
+        final var content = parsed.fit(Footprint.addressBits(component), Footprint.dataBits(component)).format();
+        return content.isEmpty() ? component.without(RomContent.PROPERTY)
+                : component.with(RomContent.PROPERTY, content);
+    }
+
+    private static boolean isValid(final Component component, final Property property) {
+        return property.normalize(component.property(property.key()).orElse(property.defaultValue())).isPresent();
     }
 
     /// Copies components and junctions with the wires between them.

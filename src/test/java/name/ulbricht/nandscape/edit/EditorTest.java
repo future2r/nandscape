@@ -1,6 +1,7 @@
 package name.ulbricht.nandscape.edit;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -169,6 +170,55 @@ class EditorTest {
         // the id is the name of a probe without one
         assertEquals(Outcome.INVALID, editor.setProperty(first, "name", second));
         assertEquals(Outcome.DONE, editor.setProperty(second, "name", "Q1"));
+    }
+
+    @Test
+    void aRomGetsPinsFromItsBitsAndCutsItsContentWhenItShrinks() {
+        final var editor = empty();
+        assertEquals(Optional.of("rom1"), editor.place("rom", 0, 0));
+        assertEquals(Optional.of("ds1"), editor.place("dot-matrix", 20, 0));
+        final var rom = editor.footprint(editor.circuit().component("rom1").orElseThrow());
+        assertEquals(List.of("A0", "A1", "A2", "A3", "D0", "D1", "D2", "D3"),
+                rom.pads().stream().map(Footprint.Pad::pin).toList());
+        final var matrix = editor.footprint(editor.circuit().component("ds1").orElseThrow());
+        assertEquals(12, matrix.pads().size());
+        assertEquals(new Footprint.Pad("C0", 0, 8, false), matrix.pad("C0").orElseThrow());
+
+        assertEquals(Outcome.DONE, editor.setProperty("rom1", "data-bits", "8"));
+        assertEquals(Outcome.DONE, editor.setProperty("rom1", "content", "0f 1 0 E0"));
+        assertEquals("0F 01 00 E0", content(editor));
+        assertEquals(Outcome.INVALID, editor.setProperty("rom1", "content", "0f 1x"));
+        assertEquals(Outcome.DONE, editor.setProperty("rom1", "data-bits", "2"));
+        assertEquals("03 01", content(editor));
+        assertEquals(Outcome.DONE, editor.setProperty("rom1", "address-bits", "1"));
+        assertEquals(Outcome.DONE, editor.setProperty("rom1", "content", "00"));
+        assertTrue(editor.circuit().component("rom1").orElseThrow().property("content").isEmpty());
+        assertEquals(Outcome.DONE, editor.setProperty("ds1", "size", "8x8"));
+        assertEquals(16, editor.footprint(editor.circuit().component("ds1").orElseThrow()).pads().size());
+        assertEquals(Outcome.INVALID, editor.setProperty("ds1", "size", "6x6"));
+    }
+
+    @Test
+    void invalidRomContentSurvivesOtherChanges() {
+        final var rom = new Component("rom1", "rom", 0, 0, Map.of("content", "0E 1G"));
+        final var editor = new Editor(new Project("main", List.of(new Circuit("main", "Main", List.of(rom),
+                List.of(), List.of()))), "main", CircuitLibrary.EMPTY);
+        assertEquals(Outcome.DONE, editor.setProperty("rom1", "delay", "5"));
+        assertEquals("0E 1G", content(editor));
+    }
+
+    @Test
+    void romContentIsNotCutByInvalidBits() {
+        final var words = "01 02 03 04 05 06 07 08 09 0A 0B 0C 0D 0E 0F 10 11 FF";
+        final var rom = new Component("rom1", "rom", 0, 0, Map.of("address-bits", "seven", "content", words));
+        final var editor = new Editor(new Project("main", List.of(new Circuit("main", "Main", List.of(rom),
+                List.of(), List.of()))), "main", CircuitLibrary.EMPTY);
+        assertEquals(Outcome.DONE, editor.setProperty("rom1", "delay", "5"));
+        assertEquals(words, content(editor));
+    }
+
+    private static String content(final Editor editor) {
+        return editor.circuit().component("rom1").orElseThrow().property("content").orElse("");
     }
 
     @Test

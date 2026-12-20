@@ -1,0 +1,171 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<nandscape version="1" main="main">
+    <circuit id="main" name="Digit on a dot matrix">
+        <component id="y2" type="clock" x="0" y="0">
+            <property name="frequency" value="1000"/>
+        </component>
+        <component id="y1" type="clock" x="0" y="16"/>
+        <component id="k1" type="constant" x="0" y="24"/>
+        <component id="x2" type="lib:counter-4bit" x="11" y="0"/>
+        <component id="x1" type="lib:decade-counter" x="11" y="16"/>
+        <component id="x3" type="lib:decoder-3to8" x="29" y="0"/>
+        <component id="rom1" type="rom" x="29" y="18">
+            <property name="address-bits" value="7"/>
+            <property name="data-bits" value="5"/>
+            <property name="delay" value="10"/>
+            <property name="content" value="0E 11 13 15 19 11 0E 00 04 0C 04 04 04 04 0E 00 0E 11 01 02 04 08 1F 00 1F 02 04 02 01 11 0E 00 02 06 0A 12 1F 02 02 00 1F 10 1E 01 01 11 0E 00 06 08 10 1E 11 11 0E 00 1F 01 02 04 08 08 08 00 0E 11 11 0E 11 11 0E 00 0E 11 11 0F 01 02 0C"/>
+        </component>
+        <component id="ds1" type="dot-matrix" x="52" y="4"/>
+        <component id="tp1" type="probe" x="52" y="20">
+            <property name="name" value="R0"/>
+        </component>
+        <component id="tp2" type="probe" x="52" y="23">
+            <property name="name" value="R1"/>
+        </component>
+        <component id="tp3" type="probe" x="52" y="26">
+            <property name="name" value="R2"/>
+        </component>
+        <component id="tp4" type="probe" x="52" y="29">
+            <property name="name" value="R3"/>
+        </component>
+        <component id="tp5" type="probe" x="52" y="32">
+            <property name="name" value="R4"/>
+        </component>
+        <component id="tp6" type="probe" x="52" y="35">
+            <property name="name" value="R5"/>
+        </component>
+        <component id="tp7" type="probe" x="52" y="38">
+            <property name="name" value="R6"/>
+        </component>
+        <junction id="j1" x="8" y="21"/>
+        <junction id="j2" x="27" y="6"/>
+        <junction id="j3" x="26" y="8"/>
+        <junction id="j4" x="25" y="10"/>
+        <junction id="j5" x="49" y="5"/>
+        <junction id="j6" x="48" y="6"/>
+        <junction id="j7" x="47" y="7"/>
+        <junction id="j8" x="42" y="8"/>
+        <junction id="j9" x="41" y="9"/>
+        <junction id="j10" x="39" y="11"/>
+        <junction id="j11" x="40" y="13"/>
+        <wire from="y2.Y" to="x2.C">
+            <point x="7" y="2"/>
+            <point x="7" y="3"/>
+        </wire>
+        <wire from="y1.Y" to="x1.C">
+            <point x="9" y="18"/>
+            <point x="9" y="19"/>
+        </wire>
+        <wire from="k1.Y" to="j1">
+            <point x="8" y="25"/>
+        </wire>
+        <wire from="j1" to="x2.R">
+            <point x="8" y="5"/>
+        </wire>
+        <wire from="j1" to="x1.R"/>
+        <wire from="x2.Q0" to="j2">
+            <point x="27" y="1"/>
+        </wire>
+        <wire from="j2" to="rom1.A0">
+            <point x="27" y="19"/>
+        </wire>
+        <wire from="j2" to="x3.A0"/>
+        <wire from="x2.Q1" to="j3">
+            <point x="26" y="3"/>
+        </wire>
+        <wire from="j3" to="rom1.A1">
+            <point x="26" y="21"/>
+        </wire>
+        <wire from="j3" to="x3.A1"/>
+        <wire from="x2.Q2" to="j4">
+            <point x="25" y="5"/>
+        </wire>
+        <wire from="j4" to="x3.A2"/>
+        <wire from="j4" to="rom1.A2">
+            <point x="25" y="23"/>
+        </wire>
+        <wire from="x1.Q0" to="rom1.A3">
+            <point x="24" y="17"/>
+            <point x="24" y="25"/>
+        </wire>
+        <wire from="x1.Q1" to="rom1.A4">
+            <point x="23" y="19"/>
+            <point x="23" y="27"/>
+        </wire>
+        <wire from="x1.Q2" to="rom1.A5">
+            <point x="22" y="21"/>
+            <point x="22" y="29"/>
+        </wire>
+        <wire from="x1.Q3" to="rom1.A6">
+            <point x="21" y="23"/>
+            <point x="21" y="31"/>
+        </wire>
+        <wire from="x3.Y0" to="j5">
+            <point x="49" y="1"/>
+        </wire>
+        <wire from="j5" to="tp1.A">
+            <point x="49" y="21"/>
+        </wire>
+        <wire from="j5" to="ds1.R0"/>
+        <wire from="x3.Y1" to="j6">
+            <point x="48" y="3"/>
+        </wire>
+        <wire from="j6" to="tp2.A">
+            <point x="48" y="24"/>
+        </wire>
+        <wire from="j6" to="ds1.R1"/>
+        <wire from="x3.Y2" to="j7">
+            <point x="47" y="5"/>
+        </wire>
+        <wire from="j7" to="tp3.A">
+            <point x="47" y="27"/>
+        </wire>
+        <wire from="j7" to="ds1.R2"/>
+        <wire from="x3.Y3" to="j8">
+            <point x="42" y="7"/>
+        </wire>
+        <wire from="j8" to="tp4.A">
+            <point x="42" y="30"/>
+        </wire>
+        <wire from="j8" to="ds1.R3"/>
+        <wire from="x3.Y4" to="j9"/>
+        <wire from="j9" to="ds1.R4"/>
+        <wire from="j9" to="tp5.A">
+            <point x="41" y="33"/>
+        </wire>
+        <wire from="x3.Y5" to="j10"/>
+        <wire from="j10" to="ds1.R5">
+            <point x="39" y="10"/>
+        </wire>
+        <wire from="j10" to="tp6.A">
+            <point x="39" y="36"/>
+        </wire>
+        <wire from="x3.Y6" to="j11"/>
+        <wire from="j11" to="ds1.R6">
+            <point x="40" y="11"/>
+        </wire>
+        <wire from="j11" to="tp7.A">
+            <point x="40" y="39"/>
+        </wire>
+        <wire from="rom1.D0" to="ds1.C0">
+            <point x="43" y="21"/>
+            <point x="43" y="12"/>
+        </wire>
+        <wire from="rom1.D1" to="ds1.C1">
+            <point x="44" y="23"/>
+            <point x="44" y="13"/>
+        </wire>
+        <wire from="rom1.D2" to="ds1.C2">
+            <point x="45" y="25"/>
+            <point x="45" y="14"/>
+        </wire>
+        <wire from="rom1.D3" to="ds1.C3">
+            <point x="46" y="27"/>
+            <point x="46" y="15"/>
+        </wire>
+        <wire from="rom1.D4" to="ds1.C4">
+            <point x="50" y="29"/>
+            <point x="50" y="16"/>
+        </wire>
+    </circuit>
+</nandscape>

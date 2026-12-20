@@ -27,6 +27,26 @@ public sealed interface Primitive {
     /// The highest clock frequency in Hz.
     double MAX_FREQUENCY = 1000;
 
+    /// A primitive whose output follows its inputs after a delay: a gate or one data bit of a ROM.
+    sealed interface Combinational extends Primitive {
+
+        /// Returns the nets the primitive reads.
+        ///
+        /// @return the input nets, in pin order
+        List<Net> inputs();
+
+        /// Returns the delay.
+        ///
+        /// @return the ticks from an input change to the output change
+        int delay();
+
+        /// Computes the output.
+        ///
+        /// @param values the values at the inputs, in pin order
+        /// @return the value of the output
+        Logic evaluate(List<Logic> values);
+    }
+
     /// A logic gate.
     ///
     /// @param path   the hierarchical path
@@ -34,7 +54,7 @@ public sealed interface Primitive {
     /// @param inputs the input nets, in pin order
     /// @param output the output net
     /// @param delay  the ticks from an input change to the output change, from [#MIN_DELAY] to [#MAX_DELAY]
-    record Gate(String path, GateType type, List<Net> inputs, Net output, int delay) implements Primitive {
+    record Gate(String path, GateType type, List<Net> inputs, Net output, int delay) implements Combinational {
 
         /// Checks the values.
         ///
@@ -49,6 +69,71 @@ public sealed interface Primitive {
             if (delay < MIN_DELAY || delay > MAX_DELAY) {
                 throw new IllegalArgumentException(path + ": delay " + delay + " out of range");
             }
+        }
+
+        @Override
+        public Logic evaluate(final List<Logic> values) {
+            return this.type.evaluate(values);
+        }
+    }
+
+    /// One data bit of a ROM. A ROM with several data bits becomes one such primitive per bit, all reading the same
+    /// address nets and sharing the same words.
+    ///
+    /// @param path    the hierarchical path, the path of the ROM followed by `.` and the data pin
+    /// @param inputs  the address nets, `A0` (the lowest bit) first
+    /// @param output  the output net
+    /// @param delay   the ticks from an address change to the output change, from [#MIN_DELAY] to [#MAX_DELAY]
+    /// @param words   the content from address 0; missing words at the end are 0
+    /// @param bit     the data bit this primitive puts out, 0 for `D0`
+    record Rom(String path, List<Net> inputs, Net output, int delay, List<Integer> words, int bit)
+            implements Combinational {
+
+        /// The largest number of address bits.
+        public static final int MAX_ADDRESS_BITS = 8;
+
+        /// The largest number of data bits.
+        public static final int MAX_DATA_BITS = 8;
+
+        /// Checks the values.
+        ///
+        /// @throws IllegalArgumentException if the number of address bits, the delay, the bit or the number of
+        ///                                  words is out of range
+        public Rom {
+            inputs = List.copyOf(inputs);
+            words = List.copyOf(words);
+            if (inputs.isEmpty() || inputs.size() > MAX_ADDRESS_BITS) {
+                throw new IllegalArgumentException(path + ": " + inputs.size() + " address bits");
+            }
+            if (delay < MIN_DELAY || delay > MAX_DELAY) {
+                throw new IllegalArgumentException(path + ": delay " + delay + " out of range");
+            }
+            if (bit < 0 || bit >= MAX_DATA_BITS) {
+                throw new IllegalArgumentException(path + ": bit " + bit + " out of range");
+            }
+            if (words.size() > 1 << inputs.size()) {
+                throw new IllegalArgumentException(path + ": " + words.size() + " words");
+            }
+        }
+
+        /// Returns the bit of the word at the address, or unknown if an address bit is unknown.
+        ///
+        /// @param values the values at the address inputs, `A0` first
+        /// @return the value of the output
+        @Override
+        public Logic evaluate(final List<Logic> values) {
+            var address = 0;
+            for (var index = 0; index < values.size(); index++) {
+                final var value = values.get(index);
+                if (value == Logic.UNKNOWN) {
+                    return Logic.UNKNOWN;
+                }
+                if (value == Logic.ONE) {
+                    address |= 1 << index;
+                }
+            }
+            final int word = address < this.words.size() ? this.words.get(address) : 0;
+            return Logic.of((word >> this.bit & 1) == 1);
         }
     }
 

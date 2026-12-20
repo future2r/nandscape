@@ -30,6 +30,7 @@ import name.ulbricht.nandscape.compile.CompileException;
 import name.ulbricht.nandscape.compile.Compilation;
 import name.ulbricht.nandscape.compile.Compiler;
 import name.ulbricht.nandscape.edit.Editor;
+import name.ulbricht.nandscape.edit.Footprint;
 import name.ulbricht.nandscape.edit.Fragment;
 import name.ulbricht.nandscape.edit.History;
 import name.ulbricht.nandscape.edit.Property;
@@ -92,6 +93,9 @@ public final class BoardViewModel {
     private Optional<Compilation> compilation = Optional.empty();
     private Optional<Simulation> simulation = Optional.empty();
     private Optional<Scheduler> scheduler = Optional.empty();
+    private Optional<Afterglow> afterglow = Optional.empty();
+    /// Whether a dot still glew on at the last frame, so that the board is drawn once more when it goes dark.
+    private boolean fading;
     /// The values the user gave switches and buttons, by path; they survive recompiling.
     private final Map<String, Logic> sourceValues = new HashMap<>();
 
@@ -563,6 +567,19 @@ public final class BoardViewModel {
         return net.isPresent() && this.simulation.map(s -> s.oscillatingNets().contains(net.get())).orElse(false);
     }
 
+    /// Tells whether a dot of a dot matrix display is lit or still glows on.
+    ///
+    /// @param prefix    the path of the instance from the displayed circuit, followed by `/`; empty for the
+    ///                  displayed circuit
+    /// @param component the id of the display inside the instance
+    /// @param row       the row, 0 at the top
+    /// @param column    the column, 0 at the right
+    /// @return `true` if the dot lights
+    public boolean glows(final String prefix, final String component, final int row, final int column) {
+        return this.location.hasValues() && this.afterglow.map(a -> a.glows(this.location.prefix() + prefix
+                + component, row, column, this.clock.getAsLong())).orElse(false);
+    }
+
     /// Tells whether an input reads nothing.
     ///
     /// @param component the id of the component
@@ -951,6 +968,8 @@ public final class BoardViewModel {
             if (!s.step(this.clock.getAsLong())) {
                 setHint("status.noClock");
             }
+            this.afterglow.ifPresent(a -> a.frame(this.clock.getAsLong()));
+            this.fading = true;
         });
         updateSimulationStatus();
         redraw();
@@ -958,10 +977,19 @@ public final class BoardViewModel {
 
     /// Lets the simulation follow the wall-clock time; the view calls this once per frame.
     public void frame() {
+        final var now = this.clock.getAsLong();
         if (this.scheduler.isEmpty() || !this.scheduler.get().isRunning()) {
+            // paused: dots that glow on still go dark, and the board is drawn once more after the last one
+            final var wasFading = this.fading;
+            this.fading = this.afterglow.map(a -> a.isFading(now)).orElse(false);
+            if (wasFading) {
+                redraw();
+            }
             return;
         }
-        this.scheduler.get().frame(this.clock.getAsLong());
+        this.scheduler.get().frame(now);
+        this.afterglow.ifPresent(a -> a.frame(now));
+        this.fading = true;
         if (!this.scheduler.get().isRunning()) {
             setHint("status.oscillation");
         }
@@ -1063,6 +1091,8 @@ public final class BoardViewModel {
                     .noneMatch(p -> p instanceof Primitive.Source && p.path().equals(path)));
             this.sourceValues.forEach(newSimulation::set);
             this.analyzer.attach(Optional.of(result), Optional.of(newSimulation));
+            this.afterglow.ifPresent(Afterglow::detach);
+            this.afterglow = Optional.of(new Afterglow(result, newSimulation));
             newSimulation.runUntil(newSimulation.time() + SETTLE_TICKS);
             final var newScheduler = new Scheduler(newSimulation);
             newScheduler.setTicksPerSecond(this.speed.get());
@@ -1076,6 +1106,8 @@ public final class BoardViewModel {
             this.compilation = Optional.empty();
             this.simulation = Optional.empty();
             this.analyzer.attach(Optional.empty(), Optional.empty());
+            this.afterglow.ifPresent(Afterglow::detach);
+            this.afterglow = Optional.empty();
             this.scheduler = Optional.empty();
             this.hint.set(Messages.format("compile." + e.problem().name(), e.arguments().toArray()));
         }
@@ -1114,6 +1146,7 @@ public final class BoardViewModel {
         this.canRedo.set(this.history.canRedo());
         this.hasSelection.set(!this.selectedIds.isEmpty() || !this.selectedWires.isEmpty());
         updateProperties();
+        updateCurrentAddress();
         this.revision.set(this.revision.get() + 1);
     }
 
@@ -1142,6 +1175,26 @@ public final class BoardViewModel {
         final var footprint = this.editor.footprint(component.get());
         this.properties.show(component.get(), definition.map(Circuit::name).orElse(component.get().type()),
                 Messages.format("properties.pins", footprint.pads().size()));
+    }
+
+    /// Tells the content editor the address at the inputs of the selected ROM.
+    private void updateCurrentAddress() {
+        final var rom = this.selectedIds.size() == 1 && this.selectedWires.isEmpty() && this.location.hasValues()
+                ? this.editor.circuit().component(this.selectedIds.iterator().next())
+                        .filter(c -> c.primitive().filter(PrimitiveType.ROM::equals).isPresent())
+                : Optional.<Component>empty();
+        var address = rom.isPresent() ? 0 : -1;
+        for (var bit = 0; rom.isPresent() && bit < Footprint.addressBits(rom.get()); bit++) {
+            final var value = value(new Endpoint.PinEnd(rom.get().id(), "A" + bit));
+            if (value == Logic.UNKNOWN) {
+                address = -1;
+                break;
+            }
+            if (value == Logic.ONE) {
+                address |= 1 << bit;
+            }
+        }
+        this.properties.rom().setCurrentAddress(address);
     }
 
     /// Makes a change that can be undone.

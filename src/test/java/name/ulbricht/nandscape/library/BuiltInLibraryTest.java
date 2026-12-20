@@ -178,6 +178,12 @@ class BuiltInLibraryTest {
                 assertEquals(k == n ? 1 : 0, outputs.get("Y" + k));
             }
         }
+        for (var n = 0; n < 8; n++) {
+            final var outputs = run("decoder-3to8", Map.of("A0", n & 1, "A1", n >> 1 & 1, "A2", n >> 2));
+            for (var k = 0; k < 8; k++) {
+                assertEquals(k == n ? 1 : 0, outputs.get("Y" + k));
+            }
+        }
     }
 
     @Test

@@ -9,19 +9,21 @@ canvas looks like a circuit board, the components like chips on it.
 ## Features
 
 - **Components:** gates (NOT, AND, OR, NAND, NOR, XOR; 2–4 inputs, adjustable delay), switches, buttons, clocks,
-  constants, power-on reset, LEDs, traffic lights, 7-segment displays, probes, pins and notes.
+  constants, power-on reset, LEDs, traffic lights, 7-segment displays, dot matrix displays (5×7 or 8×8, multiplexed,
+  with afterglow), ROMs with up to 256 words of 8 bits, probes, pins and notes.
 - **Simulation:** values 0, 1 and X, gate delays, random power-up values from a settable seed, detection of oscillation;
   real time, slow motion down to one tick per second, or step by step from clock edge to clock edge.
 - **Logic analyzer:** a row per probe anywhere in the hierarchy, groups of probes shown as a number, zoom from
   seconds down to single ticks, a cursor with the values at that time, and a trigger that marks a chosen change.
 - **Hierarchy:** a selection becomes a sub-circuit; a double-click opens its chip as a glass box while the simulation
   runs. Hierarchy tree, tabs and path bar show where you are.
-- **Library and examples:** adders, multiplexer, decoder, latches, flip-flops, counters, register, a 7-segment and a
+- **Library and examples:** adders, multiplexer, decoders, latches, flip-flops, counters, register, a 7-segment and a
   traffic light decoder, all built from gates; examples such as a counter with a display, a pedestrian traffic light,
-  and three versions of its controller that show where glitches come from and how an output register stops them.
-  Library circuits become editable after "Copy into project".
-- **Editing:** drag and drop, wires with corners and junctions, undo/redo, clipboard, properties panel, zoom and pan;
-  projects are saved as `.nandscape` files (XML).
+  three versions of its controller that show where glitches come from and how an output register stops them, and a
+  digit that a ROM draws row by row on a dot matrix. Library circuits become editable after "Copy into project".
+- **Editing:** drag and drop, wires with corners and junctions, undo/redo, clipboard, properties panel (with a grid of
+  dots and a word list in hex or binary for the content of a ROM), zoom and pan; projects are saved as `.nandscape`
+  files (XML).
 - English and German, light and dark appearance.
 
 ## Installation

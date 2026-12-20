@@ -16,6 +16,7 @@ import name.ulbricht.nandscape.edit.Footprint;
 import name.ulbricht.nandscape.edit.Property;
 import name.ulbricht.nandscape.model.Component;
 import name.ulbricht.nandscape.model.PrimitiveType;
+import name.ulbricht.nandscape.model.RomContent;
 
 /// The properties panel: what the selected component is and the values the user can change. Each [Property] has a
 /// row that is shown only if the component has it.
@@ -27,12 +28,14 @@ public final class PropertiesViewModel {
     private final Map<Property, ReadOnlyStringWrapper> values = new EnumMap<>(Property.class);
     private final ReadOnlyBooleanWrapper editable = new ReadOnlyBooleanWrapper(this, "editable", true);
     private final BiConsumer<Property, String> committer;
+    private final RomEditorViewModel rom;
 
     /// Creates the panel.
     ///
     /// @param committer receives a value the user entered
     PropertiesViewModel(final BiConsumer<Property, String> committer) {
         this.committer = committer;
+        this.rom = new RomEditorViewModel(text -> committer.accept(Property.CONTENT, text));
         for (final var property : Property.values()) {
             this.available.put(property, new ReadOnlyBooleanWrapper(this, property.key() + "Available"));
             this.values.put(property, new ReadOnlyStringWrapper(this, property.key()));
@@ -70,6 +73,13 @@ public final class PropertiesViewModel {
         return this.values.get(property).getReadOnlyProperty();
     }
 
+    /// The content editor, which shows the selected ROM.
+    ///
+    /// @return the editor
+    public RomEditorViewModel rom() {
+        return this.rom;
+    }
+
     /// Takes over a value the user entered. An invalid value is refused with a hint, and the row shows the old value
     /// again.
     ///
@@ -105,6 +115,9 @@ public final class PropertiesViewModel {
                 typeName));
         this.details.set(details);
         final var type = component.primitive();
+        if (type.filter(PrimitiveType.ROM::equals).isPresent()) {
+            this.rom.show(RomContent.of(component), Footprint.addressBits(component), Footprint.dataBits(component));
+        }
         for (final var property : Property.values()) {
             final var applies = type.isPresent() && property.appliesTo(type.get());
             // the value first, so that a row that appears shows it right away

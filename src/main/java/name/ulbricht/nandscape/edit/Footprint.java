@@ -23,6 +23,14 @@ public record Footprint(int width, int height, List<Pad> pads) {
     private static final int CHIP_WIDTH = 8;
     /// The distance between two pads on the same side.
     private static final int PITCH = 2;
+    private static final int MAX_BITS = 8;
+    private static final int DEFAULT_BITS = 4;
+    private static final int LARGE_MATRIX = 8;
+    private static final int SMALL_MATRIX_COLUMNS = 5;
+    private static final int SMALL_MATRIX_ROWS = 7;
+    /// The width of a dot matrix of 5×7 and of 8×8 dots, including the leads.
+    private static final int SMALL_MATRIX_WIDTH = 10;
+    private static final int LARGE_MATRIX_WIDTH = 17;
 
     /// Copies the pads.
     public Footprint {
@@ -74,6 +82,46 @@ public record Footprint(int width, int height, List<Pad> pads) {
         return component.property("lamps").orElse("3").strip().equals("2") ? 2 : 3;
     }
 
+    /// Returns the number of address bits of a ROM.
+    ///
+    /// @param component the ROM
+    /// @return the number from its property, limited to 1 to 8; 4 if it is missing or invalid
+    public static int addressBits(final Component component) {
+        return bits(component, "address-bits");
+    }
+
+    /// Returns the number of data bits of a ROM.
+    ///
+    /// @param component the ROM
+    /// @return the number from its property, limited to 1 to 8; 4 if it is missing or invalid
+    public static int dataBits(final Component component) {
+        return bits(component, "data-bits");
+    }
+
+    /// Returns the number of columns of a dot matrix.
+    ///
+    /// @param component the dot matrix
+    /// @return 8 for the size `8x8`, otherwise 5
+    public static int matrixColumns(final Component component) {
+        return component.property("size").orElse("").strip().equals("8x8") ? LARGE_MATRIX : SMALL_MATRIX_COLUMNS;
+    }
+
+    /// Returns the number of rows of a dot matrix.
+    ///
+    /// @param component the dot matrix
+    /// @return 8 for the size `8x8`, otherwise 7
+    public static int matrixRows(final Component component) {
+        return matrixColumns(component) == LARGE_MATRIX ? LARGE_MATRIX : SMALL_MATRIX_ROWS;
+    }
+
+    private static int bits(final Component component, final String key) {
+        try {
+            return Math.clamp(Integer.parseInt(component.property(key).orElse("4").strip()), 1, MAX_BITS);
+        } catch (NumberFormatException _) {
+            return DEFAULT_BITS;
+        }
+    }
+
     /// Returns the number of inputs a gate has.
     ///
     /// @param component the gate
@@ -119,6 +167,22 @@ public record Footprint(int width, int height, List<Pad> pads) {
                     pads.add(new Pad(inputs.get(index), 0, 1 + index, false));
                 }
                 yield new Footprint(6, inputs.size() + 1, pads);
+            }
+            case ROM -> {
+                final var inputs = type.inputs(addressBits(component));
+                final var outputs = type.outputs(dataBits(component));
+                yield new Footprint(CHIP_WIDTH, PITCH * Math.max(inputs.size(), outputs.size()),
+                        pads(inputs, outputs, CHIP_WIDTH));
+            }
+            case DOT_MATRIX -> {
+                final var columns = matrixColumns(component);
+                final var inputs = type.inputs(columns);
+                final var pads = new ArrayList<Pad>();
+                for (var index = 0; index < inputs.size(); index++) {
+                    pads.add(new Pad(inputs.get(index), 0, 1 + index, false));
+                }
+                yield new Footprint(columns == LARGE_MATRIX ? LARGE_MATRIX_WIDTH : SMALL_MATRIX_WIDTH,
+                        inputs.size() + 1, pads);
             }
             case NOTE -> {
                 final var text = component.property("text").orElse("");

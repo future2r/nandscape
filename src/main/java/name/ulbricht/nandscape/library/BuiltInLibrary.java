@@ -21,8 +21,9 @@ public final class BuiltInLibrary implements CircuitLibrary {
 
     /// The ids of the library circuits, in the order the palette shows them.
     public static final List<String> IDS = List.of("half-adder", "full-adder", "adder-4bit", "mux-2",
-            "decoder-2to4", "rs-latch-nor", "rs-latch-nand", "d-latch", "d-flipflop", "t-flipflop", "counter-4bit",
-            "decade-counter", "bcd-to-7seg", "counter-3bit-sync", "register-5", "traffic-light-decoder");
+            "decoder-2to4", "decoder-3to8", "rs-latch-nor", "rs-latch-nand", "d-latch", "d-flipflop", "t-flipflop",
+            "counter-4bit", "decade-counter", "bcd-to-7seg", "counter-3bit-sync", "register-5",
+            "traffic-light-decoder");
 
     private final Map<String, Circuit> circuits;
 

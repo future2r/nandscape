@@ -869,6 +869,9 @@ public final class BoardView extends Region {
                 case PROBE -> drawProbe(g, component);
                 case TRAFFIC_LIGHT -> drawTrafficLight(g, component);
                 case POWER_ON_RESET -> drawPowerOnReset(g, component);
+                case ROM -> drawChip(g, component, footprint, Messages.format("board.rom",
+                        1 << Footprint.addressBits(component), Footprint.dataBits(component)));
+                case DOT_MATRIX -> drawDotMatrix(g, component, footprint);
                 default -> throw new IllegalStateException(type.get().name());
             }
         }
@@ -1154,6 +1157,41 @@ public final class BoardView extends Region {
         g.setFill(dot ? lit : lit.deriveColor(0, 1, 0.25, 1));
         final var r = 0.18 * scale();
         g.fillOval(px(right + 0.5) - r, py(bottom) - r, 2 * r, 2 * r);
+        designator(g, component, x + 1, y - 0.15);
+    }
+
+    /// A dot matrix display: round dots in a dark housing, lit while their row and column are 1 and for a short time
+    /// after; the left column is the highest one.
+    private void drawDotMatrix(final GraphicsContext g, final Component component, final Footprint footprint) {
+        final var x = component.x();
+        final var y = component.y();
+        drawLeads(g, component, footprint, 1);
+        molded(g, x + 1, y, footprint.width() - 1, footprint.height(), 0.3, color(this.chipColor).darker());
+        final var columns = Footprint.matrixColumns(component);
+        final var rows = Footprint.matrixRows(component);
+        final var pitch = Math.min((footprint.width() - 2.0) / columns, (footprint.height() - 1.0) / rows);
+        final var left = x + 1 + (footprint.width() - 1 - pitch * columns) / 2.0;
+        final var top = y + (footprint.height() - pitch * rows) / 2.0;
+        final var base = color(switch (component.property("color").orElse("red")) {
+            case "green" -> this.greenColor;
+            case "yellow" -> this.yellowColor;
+            default -> this.redColor;
+        });
+        final var r = 0.36 * pitch * scale();
+        for (var row = 0; row < rows; row++) {
+            for (var column = 0; column < columns; column++) {
+                final var on = !this.glyph && this.viewModel.glows(this.prefix, component.id(), row,
+                        columns - 1 - column);
+                final var cx = px(left + pitch * (column + 0.5));
+                final var cy = py(top + pitch * (row + 0.5));
+                if (on) {
+                    g.setFill(base.deriveColor(0, 1, 1, 0.3));
+                    g.fillOval(cx - r * 1.5, cy - r * 1.5, 3 * r, 3 * r);
+                }
+                g.setFill(on ? base : base.deriveColor(0, 1, 0.25, 1));
+                g.fillOval(cx - r, cy - r, 2 * r, 2 * r);
+            }
+        }
         designator(g, component, x + 1, y - 0.15);
     }
 

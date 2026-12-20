@@ -112,7 +112,7 @@ public final class Simulation {
             final var value = switch (primitive) {
                 case final Primitive.Source source -> source.initial();
                 case Primitive.Pulse _ -> Logic.ONE;
-                case Primitive.Gate _, Primitive.Clock _ -> Logic.of(random.nextBoolean());
+                case Primitive.Combinational _, Primitive.Clock _ -> Logic.of(random.nextBoolean());
             };
             this.values[primitive.output().index()] = value;
             this.projected[index] = value;
@@ -121,7 +121,7 @@ public final class Simulation {
         for (var index = 0; index < this.primitives.size(); index++) {
             switch (this.primitives.get(index)) {
                 case final Primitive.Clock clock -> schedule(clock.halfPeriod(), Kind.CLOCK, index, null);
-                case final Primitive.Gate gate -> evaluate(index, gate);
+                case final Primitive.Combinational reader -> evaluate(index, reader);
                 case final Primitive.Pulse pulse -> schedule(pulse.duration(), Kind.INPUT, index, Logic.ZERO);
                 case Primitive.Source _ -> {
                     // a source keeps its value until the user changes it
@@ -137,7 +137,7 @@ public final class Simulation {
     private void relax(final Random random) {
         final var gates = new ArrayList<Integer>();
         for (var index = 0; index < this.primitives.size(); index++) {
-            if (this.primitives.get(index) instanceof Primitive.Gate) {
+            if (this.primitives.get(index) instanceof Primitive.Combinational) {
                 gates.add(index);
             }
         }
@@ -145,8 +145,8 @@ public final class Simulation {
             Collections.shuffle(gates, random);
             var changed = false;
             for (final int index : gates) {
-                final var gate = (Primitive.Gate) this.primitives.get(index);
-                final var value = gate.type().evaluate(inputs(gate));
+                final var gate = (Primitive.Combinational) this.primitives.get(index);
+                final var value = gate.evaluate(inputs(gate));
                 if (value != this.values[gate.output().index()]) {
                     this.values[gate.output().index()] = value;
                     this.projected[index] = value;
@@ -308,7 +308,7 @@ public final class Simulation {
         }
         // the gates react before a halt, so that the simulation can go on consistently after resume()
         for (final int index : affected) {
-            evaluate(index, (Primitive.Gate) this.primitives.get(index));
+            evaluate(index, (Primitive.Combinational) this.primitives.get(index));
         }
         if (outputChanged && tick - this.lastStimulus > SETTLE_LIMIT) {
             halt(tick);
@@ -356,15 +356,15 @@ public final class Simulation {
         return true;
     }
 
-    private void evaluate(final int index, final Primitive.Gate gate) {
-        final var value = gate.type().evaluate(inputs(gate));
+    private void evaluate(final int index, final Primitive.Combinational gate) {
+        final var value = gate.evaluate(inputs(gate));
         if (value != this.projected[index]) {
             this.projected[index] = value;
             schedule(this.time + gate.delay(), Kind.OUTPUT, index, value);
         }
     }
 
-    private List<Logic> inputs(final Primitive.Gate gate) {
+    private List<Logic> inputs(final Primitive.Combinational gate) {
         final var inputs = new ArrayList<Logic>(gate.inputs().size());
         for (final var input : gate.inputs()) {
             inputs.add(this.values[input.index()]);

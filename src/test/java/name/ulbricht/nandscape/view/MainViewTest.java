@@ -25,6 +25,7 @@ import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
 import javafx.scene.control.TextField;
 import javafx.scene.control.TitledPane;
+import javafx.scene.control.ToggleButton;
 import javafx.scene.control.TreeView;
 import javafx.scene.image.WritableImage;
 import javafx.scene.layout.HBox;
@@ -60,6 +61,10 @@ class MainViewTest {
 
     private static final int WIDTH = 1200;
     private static final int HEIGHT = 780;
+    /// How often the analyzer of the screenshot zooms in, so that it shows the scan of the rows.
+    private static final int ANALYZER_ZOOM = 6;
+    /// How long the example of the screenshot runs in real time.
+    private static final long RUN_NANOS = 300_000_000L;
 
     private static Locale defaultLocale;
 
@@ -170,7 +175,34 @@ class MainViewTest {
                     }
                 }
             }
-            assertEquals(34, count);
+            assertEquals(37, count);
+            return null;
+        });
+    }
+
+    @Test
+    void theWordsOfAWideRomFitIntoThePropertiesPanel() throws Exception {
+        onFxThread(() -> {
+            final var window = new Window();
+            final var board = window.viewModel.board();
+            assertTrue(board.place("rom", 10, 10).isPresent());
+            board.pressed(12, 12, false);
+            board.released(12, 12);
+            window.<ChoiceBox<String>>control("dataBitsChoice").setValue("8");
+            window.<ToggleButton>control("romBinaryButton").fire();
+            window.layout();
+            final VBox pane = window.control("romContentPane");
+            final var right = pane.localToScene(pane.getLayoutBounds()).getMaxX();
+            final var fields = pane.lookupAll(".rom-word");
+            assertEquals(7, fields.size());
+            for (final var node : fields) {
+                // neither squeezed nor beyond the panel, so that all eight digits can be seen
+                final var field = (TextField) node;
+                assertTrue(field.getWidth() >= field.prefWidth(-1) - 0.5,
+                        () -> field.getWidth() + " narrower than " + field.prefWidth(-1));
+                final var bounds = field.localToScene(field.getLayoutBounds());
+                assertTrue(bounds.getMaxX() <= right + 0.5, () -> bounds + " beyond " + right);
+            }
             return null;
         });
     }
@@ -393,28 +425,40 @@ class MainViewTest {
         return onFxThread(() -> {
             final var window = new Window();
             window.viewModel.appearanceProperty().set(appearance);
-            // the example of the library, counted up to 7
-            window.viewModel.openExample("counter-with-display");
+            // the digit on the dot matrix, with the ROM selected so that the panel shows its content
+            window.viewModel.openExample("rom-matrix");
             final var board = window.viewModel.board();
-            // the analyzer shows the counting so far
             board.analyzer().visibleProperty().set(true);
-            board.analyzer().zoomOut(1, 0);
-            board.analyzer().zoomOut(1, 0);
-            while (!"1110000".equals(segments(board))) {
-                board.step();
+            final var rom = board.editor().circuit().component("rom1").orElseThrow();
+            board.pressed(rom.x() + 4, rom.y() + 2, false);
+            board.released(rom.x() + 4, rom.y() + 2);
+            board.properties().rom().baseProperty().set(8 * digit(board));
+            for (var zoom = 0; zoom < ANALYZER_ZOOM; zoom++) {
+                board.analyzer().zoomIn(WIDTH, WIDTH);
             }
             window.layout();
             window.loader.<MainViewController>getController().getBoardView().fit();
+            // a short run in real time, shorter than a period of the digit clock: every frame covers a whole row
+            // scan, so the afterglow shows every row, also right after the pause
+            board.toggleRunning();
+            final var end = System.nanoTime() + RUN_NANOS;
+            while (System.nanoTime() < end) {
+                board.frame();
+                Thread.sleep(2);
+            }
+            board.toggleRunning();
             return window.scene.snapshot(null);
         });
     }
 
-    private static String segments(final BoardViewModel board) {
-        final var text = new StringBuilder();
-        for (final var segment : List.of("a", "b", "c", "d", "e", "f", "g")) {
-            text.append(board.value(Endpoint.parse("ds1." + segment)) == Logic.ONE ? '1' : '0');
+    private static int digit(final BoardViewModel board) {
+        var digit = 0;
+        for (var bit = 0; bit < 4; bit++) {
+            if (board.value(Endpoint.parse("x1.Q" + bit)) == Logic.ONE) {
+                digit |= 1 << bit;
+            }
         }
-        return text.toString();
+        return digit;
     }
 
     /// Draws an SR latch from two NOR gates with switches and LEDs, as in the milestone test, and sets it.

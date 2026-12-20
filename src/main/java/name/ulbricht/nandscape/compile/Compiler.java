@@ -8,7 +8,6 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 import name.ulbricht.nandscape.compile.CompileException.Problem;
 import name.ulbricht.nandscape.model.Circuit;
@@ -16,6 +15,7 @@ import name.ulbricht.nandscape.model.Component;
 import name.ulbricht.nandscape.model.Endpoint;
 import name.ulbricht.nandscape.model.PrimitiveType;
 import name.ulbricht.nandscape.model.Project;
+import name.ulbricht.nandscape.model.RomContent;
 import name.ulbricht.nandscape.sim.GateType;
 import name.ulbricht.nandscape.sim.Logic;
 import name.ulbricht.nandscape.sim.Net;
@@ -43,6 +43,14 @@ public final class Compiler {
     /// How long a power-on reset holds its output at 1.
     private static final long POWER_ON_TICKS = 100;
     private static final double DEFAULT_FREQUENCY = 1;
+    private static final String ADDRESS_BITS = "address-bits";
+    private static final String DATA_BITS = "data-bits";
+    private static final int DEFAULT_BITS = 4;
+    private static final int MAX_BITS = 8;
+    private static final String SIZE = "size";
+    private static final String SMALL_MATRIX = "5x7";
+    private static final String LARGE_MATRIX = "8x8";
+    private static final int SMALL_MATRIX_COLUMNS = 5;
 
     private final CircuitLibrary library;
 
@@ -66,7 +74,7 @@ public final class Compiler {
 
     /// A primitive found while expanding the hierarchy.
     private record Found(String path, PrimitiveType type, Component component, List<String> inputs,
-            Optional<String> output) {
+            List<String> outputs) {
     }
 
     /// The state of one compilation.
@@ -90,8 +98,7 @@ public final class Compiler {
             // drivers
             final Map<Integer, String> drivers = new HashMap<>();
             for (final var primitive : this.found) {
-                if (primitive.output().isPresent()) {
-                    final var output = primitive.output().get();
+                for (final var output : primitive.outputs()) {
                     final var previous = drivers.putIfAbsent(root(output), output);
                     if (previous != null) {
                         throw new CompileException(Problem.TWO_DRIVERS, previous, output);
@@ -130,12 +137,24 @@ public final class Compiler {
                             intProperty(primitive, BIT, 0, 0, MAX_BIT), builder.net(names.get(root(input)))));
                 }
             }
-            return new Compilation(builder.build(), pins, openInputs, probes);
+            final var matrices = new ArrayList<Compilation.Matrix>();
+            for (final var primitive : this.found) {
+                if (primitive.type() == PrimitiveType.DOT_MATRIX) {
+                    final var rows = new ArrayList<Net>();
+                    final var columns = new ArrayList<Net>();
+                    for (final var input : primitive.inputs()) {
+                        final var pin = input.substring(input.lastIndexOf('.') + 1);
+                        (pin.startsWith("R") ? rows : columns).add(builder.net(names.get(root(input))));
+                    }
+                    matrices.add(new Compilation.Matrix(primitive.path(), rows, columns));
+                }
+            }
+            return new Compilation(builder.build(), pins, openInputs, probes, matrices);
         }
 
         private void addPrimitive(final Netlist.Builder builder, final Found primitive,
                 final Map<Integer, String> names) throws CompileException {
-            final var output = primitive.output().map(key -> names.get(root(key))).orElse(null);
+            final var output = primitive.outputs().isEmpty() ? null : names.get(root(primitive.outputs().getFirst()));
             switch (primitive.type()) {
                 case NOT, AND, OR, NAND, NOR, XOR -> {
                     final var inputs = new ArrayList<Net>();
@@ -151,10 +170,33 @@ public final class Compiler {
                 case BUTTON -> builder.source(primitive.path(), output, Logic.ZERO);
                 case CLOCK -> builder.clock(primitive.path(), output, frequency(primitive));
                 case POWER_ON_RESET -> builder.pulse(primitive.path(), output, POWER_ON_TICKS);
-                case LED, SEVEN_SEGMENT, INPUT_PIN, OUTPUT_PIN, NOTE, PROBE, TRAFFIC_LIGHT -> {
+                case ROM -> addRom(builder, primitive, names);
+                case LED, SEVEN_SEGMENT, INPUT_PIN, OUTPUT_PIN, NOTE, PROBE, TRAFFIC_LIGHT, DOT_MATRIX -> {
                     // read only, or pass-through: nothing to simulate
                 }
                 default -> throw new IllegalStateException(primitive.type().name());
+            }
+        }
+
+        private void addRom(final Netlist.Builder builder, final Found primitive, final Map<Integer, String> names)
+                throws CompileException {
+            final var addresses = new ArrayList<Net>();
+            for (final var input : primitive.inputs()) {
+                addresses.add(builder.net(names.get(root(input))));
+            }
+            final var delay = intProperty(primitive, DELAY, 1, Primitive.MIN_DELAY, Primitive.MAX_DELAY);
+            final var text = primitive.component().property(RomContent.PROPERTY).orElse("");
+            final RomContent content;
+            try {
+                content = RomContent.parse(text);
+            } catch (IllegalArgumentException _) {
+                throw new CompileException(Problem.INVALID_PROPERTY, primitive.path(), RomContent.PROPERTY, text);
+            }
+            final var bits = primitive.outputs().size();
+            final var words = content.fit(addresses.size(), bits).words();
+            for (var bit = 0; bit < bits; bit++) {
+                final var pin = primitive.outputs().get(bit);
+                builder.add(new Primitive.Rom(pin, addresses, builder.net(names.get(root(pin))), delay, words, bit));
             }
         }
 
@@ -196,28 +238,44 @@ public final class Compiler {
                 inputs.add(path + "." + pin);
                 index(path + "." + pin);
             }
-            final var outputs = type.outputs();
+            final var outputs = type.outputs(type == PrimitiveType.ROM ? bits(component, DATA_BITS, path) : 0);
             for (final var pin : outputs) {
                 index(path + "." + pin);
             }
             final var drives = type != PrimitiveType.INPUT_PIN && !outputs.isEmpty();
-            final var reads = type.isGate() || type == PrimitiveType.LED || type == PrimitiveType.SEVEN_SEGMENT
-                    || type == PrimitiveType.PROBE || type == PrimitiveType.TRAFFIC_LIGHT;
+            // an output pin passes its net through to the instance instead of reading it
+            final var reads = type != PrimitiveType.OUTPUT_PIN;
             this.found.add(new Found(path, type, component, reads ? inputs : List.of(),
-                    drives ? Optional.of(path + "." + outputs.getFirst()) : Optional.empty()));
+                    drives ? outputs.stream().map(pin -> path + "." + pin).toList() : List.of()));
         }
 
         private int inputCount(final Component component, final PrimitiveType type, final String path)
                 throws CompileException {
             if (type == PrimitiveType.TRAFFIC_LIGHT) {
-                return intProperty(new Found(path, type, component, List.of(), Optional.empty()), LAMPS, 3, 2, 3);
+                return intProperty(new Found(path, type, component, List.of(), List.of()), LAMPS, 3, 2, 3);
+            }
+            if (type == PrimitiveType.ROM) {
+                return bits(component, ADDRESS_BITS, path);
+            }
+            if (type == PrimitiveType.DOT_MATRIX) {
+                final var size = component.property(SIZE).orElse(SMALL_MATRIX).strip();
+                return switch (size) {
+                    case SMALL_MATRIX -> SMALL_MATRIX_COLUMNS;
+                    case LARGE_MATRIX -> MAX_BITS;
+                    default -> throw new CompileException(Problem.INVALID_PROPERTY, path, SIZE, size);
+                };
             }
             if (!type.isGate() || type == PrimitiveType.NOT) {
                 return 1;
             }
             final var gate = GateType.valueOf(type.name());
-            return intProperty(new Found(path, type, component, List.of(), Optional.empty()), INPUTS, 2,
+            return intProperty(new Found(path, type, component, List.of(), List.of()), INPUTS, 2,
                     gate.minInputs(), gate.maxInputs());
+        }
+
+        private int bits(final Component component, final String name, final String path) throws CompileException {
+            return intProperty(new Found(path, PrimitiveType.ROM, component, List.of(), List.of()), name, DEFAULT_BITS,
+                    1, MAX_BITS);
         }
 
         private Circuit resolve(final Component component, final String path) throws CompileException {

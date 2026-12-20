@@ -255,6 +255,38 @@ class CompilerTest {
         return states;
     }
 
+    @Test
+    void aRomBecomesOneBitPerDataPinAndAMatrixListsItsNets() throws CompileException {
+        final var main = new Circuit("main", "Main", List.of(
+                Component.of("s0", "switch", 0, 0), Component.of("s1", "switch", 0, 2),
+                Component.of("rom1", "rom", 4, 0).with("address-bits", "2").with("data-bits", "3")
+                        .with("delay", "7").with("content", "01 06 FF"),
+                Component.of("ds1", "dot-matrix", 14, 0)), List.of(),
+                List.of(Wire.of("s0.Y", "rom1.A0"), Wire.of("s1.Y", "rom1.A1"), Wire.of("rom1.D0", "ds1.C0"),
+                        Wire.of("rom1.D1", "ds1.R0")));
+        final var compilation = COMPILER.compile(new Project("main", List.of(main)));
+        final var bit = assertInstanceOf(Primitive.Rom.class, compilation.netlist().primitive("rom1.D2"));
+        assertEquals(7, bit.delay());
+        assertEquals(2, bit.bit());
+        // the words are cut to three data bits
+        assertEquals(List.of(1, 6, 7), bit.words());
+        assertEquals(net(compilation, "rom1.D2"), bit.output());
+        assertEquals(List.of(net(compilation, "s0.Y"), net(compilation, "s1.Y")), bit.inputs());
+
+        final var matrix = compilation.matrices().getFirst();
+        assertEquals("ds1", matrix.path());
+        assertEquals(7, matrix.rows().size());
+        assertEquals(5, matrix.columns().size());
+        assertEquals(net(compilation, "rom1.D0"), matrix.columns().getFirst());
+        assertEquals(net(compilation, "rom1.D1"), matrix.rows().getFirst());
+        assertTrue(compilation.openInputs().contains(new Compilation.OpenInput("ds1", "R6")));
+
+        final var invalid = new Circuit("main", "Main",
+                List.of(Component.of("rom1", "rom", 0, 0).with("content", "1 2 x")), List.of(), List.of());
+        assertEquals(Problem.INVALID_PROPERTY, assertThrows(CompileException.class,
+                () -> COMPILER.compile(new Project("main", List.of(invalid)))).problem());
+    }
+
     private static void pulse(final Simulation simulation, final Primitive.Source clock) {
         simulation.set(clock, Logic.ONE);
         simulation.runUntilSettled();

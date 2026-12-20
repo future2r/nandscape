@@ -14,13 +14,16 @@ import name.ulbricht.nandscape.sim.Netlist;
 ///                   for a pin or `u1/j4` for a junction; the pins of circuit instances are included
 /// @param openInputs the inputs that no output drives; they read unknown
 /// @param probes     the probes of the logic analyzer, in the order of the hierarchy
-public record Compilation(Netlist netlist, Map<String, Net> pins, List<OpenInput> openInputs, List<Probe> probes) {
+/// @param matrices   the dot matrix displays, in the order of the hierarchy
+public record Compilation(Netlist netlist, Map<String, Net> pins, List<OpenInput> openInputs, List<Probe> probes,
+        List<Matrix> matrices) {
 
     /// Copies the collections.
     public Compilation {
         pins = Map.copyOf(pins);
         openInputs = List.copyOf(openInputs);
         probes = List.copyOf(probes);
+        matrices = List.copyOf(matrices);
     }
 
     /// Returns the net of a pin or junction.
@@ -46,6 +49,20 @@ public record Compilation(Netlist netlist, Map<String, Net> pins, List<OpenInput
         public String instance() {
             final var slash = this.path.lastIndexOf('/');
             return slash < 0 ? "" : this.path.substring(0, slash);
+        }
+    }
+
+    /// A dot matrix display: a dot lights while its row and its column are 1.
+    ///
+    /// @param path    the hierarchical path of the display, for example `x1/ds2`
+    /// @param rows    the nets of the rows, from the top
+    /// @param columns the nets of the columns, `C0` (the right one) first
+    public record Matrix(String path, List<Net> rows, List<Net> columns) {
+
+        /// Copies the nets.
+        public Matrix {
+            rows = List.copyOf(rows);
+            columns = List.copyOf(columns);
         }
     }
 

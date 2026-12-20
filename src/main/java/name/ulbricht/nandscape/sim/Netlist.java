@@ -16,7 +16,7 @@ public final class Netlist {
     private final Map<String, Net> netsByName;
     private final Map<String, Primitive> primitivesByPath;
     private final Primitive[] drivers;
-    private final List<List<Primitive.Gate>> readers;
+    private final List<List<Primitive.Combinational>> readers;
 
     private Netlist(final Builder builder) {
         this.nets = List.copyOf(builder.nets);
@@ -35,11 +35,11 @@ public final class Netlist {
                         + this.drivers[output].path() + " and " + primitive.path());
             }
             this.drivers[output] = primitive;
-            if (primitive instanceof final Primitive.Gate gate) {
-                for (final var input : gate.inputs()) {
+            if (primitive instanceof final Primitive.Combinational reader) {
+                for (final var input : reader.inputs()) {
                     final var list = this.readers.get(input.index());
-                    if (!list.contains(gate)) {
-                        list.add(gate);
+                    if (!list.contains(reader)) {
+                        list.add(reader);
                     }
                 }
             }
@@ -101,11 +101,11 @@ public final class Netlist {
         return Optional.ofNullable(this.drivers[net.index()]);
     }
 
-    /// Returns the gates that read a net.
+    /// Returns the gates and ROM bits that read a net.
     ///
     /// @param net the net
-    /// @return the gates, each once
-    public List<Primitive.Gate> readers(final Net net) {
+    /// @return the readers, each once
+    public List<Primitive.Combinational> readers(final Net net) {
         return List.copyOf(this.readers.get(net.index()));
     }
 
