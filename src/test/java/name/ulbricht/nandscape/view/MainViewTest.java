@@ -15,12 +15,14 @@ import javax.imageio.ImageIO;
 import javafx.application.ColorScheme;
 import javafx.application.Platform;
 import javafx.fxml.FXMLLoader;
+import javafx.geometry.Orientation;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.RadioMenuItem;
+import javafx.scene.control.ScrollBar;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
 import javafx.scene.control.TextField;
@@ -217,16 +219,16 @@ class MainViewTest {
     }
 
     @Test
-    void boardIsGreenInBothColorSchemes() throws Exception {
+    void workbenchIsGreyInBothColorSchemes() throws Exception {
         onFxThread(() -> {
             final var window = new Window();
             final var board = window.<Pane>control("board");
-            final var green = Color.web("#143a27");
-            assertEquals(green, board.getBackground().getFills().getFirst().getFill());
+            final var grey = Color.web("#3b4247");
+            assertEquals(grey, board.getBackground().getFills().getFirst().getFill());
 
             window.viewModel.appearanceProperty().set(Appearance.DARK);
             window.layout();
-            assertEquals(green, board.getBackground().getFills().getFirst().getFill());
+            assertEquals(grey, board.getBackground().getFills().getFirst().getFill());
             return null;
         });
     }
@@ -242,6 +244,61 @@ class MainViewTest {
             boardView.fit();
             assertTrue(boardView.getZoom() > 1, "zoom " + boardView.getZoom());
             assertEquals(8, window.viewModel.board().editor().circuit().components().size());
+            return null;
+        });
+    }
+
+    @Test
+    void zoomStepsAndActualSizeShowInTheStatusBar() throws Exception {
+        onFxThread(() -> {
+            final var window = new Window();
+            final var boardView = window.loader.<MainViewController>getController().getBoardView();
+            final var zoom = window.<Button>control("zoomButton");
+            // the empty board is fitted into the window first
+            assertTrue(boardView.getZoom() > 1, "zoom " + boardView.getZoom());
+            zoom.fire();
+            assertEquals(1, boardView.getZoom());
+            assertEquals("100 %", zoom.getText());
+            boardView.zoomIn();
+            boardView.zoomIn();
+            assertEquals("200 %", zoom.getText());
+            boardView.zoomOut();
+            assertEquals("150 %", zoom.getText());
+            boardView.actualSize();
+            assertEquals("100 %", zoom.getText());
+            for (var step = 0; step < 10; step++) {
+                boardView.zoomOut();
+            }
+            assertEquals("50 %", zoom.getText());
+            for (var step = 0; step < 10; step++) {
+                boardView.zoomIn();
+            }
+            assertEquals("600 %", zoom.getText());
+            return null;
+        });
+    }
+
+    @Test
+    void scrollBarsMoveTheBoardOnlyWhenItDoesNotFit() throws Exception {
+        onFxThread(() -> {
+            final var window = new Window();
+            final var boardView = window.loader.<MainViewController>getController().getBoardView();
+            final var bars = boardView.getChildrenUnmodifiable().stream()
+                    .filter(ScrollBar.class::isInstance).map(ScrollBar.class::cast).toList();
+            assertEquals(2, bars.size());
+            final var horizontal = bars.stream()
+                    .filter(bar -> bar.getOrientation() == Orientation.HORIZONTAL).findFirst().orElseThrow();
+            // fitted: everything is visible
+            assertTrue(horizontal.isDisabled());
+            boardView.zoomIn();
+            boardView.zoomIn();
+            assertFalse(horizontal.isDisabled());
+            final var value = horizontal.getValue();
+            final var target = value < horizontal.getMax() / 2 ? horizontal.getMax() : horizontal.getMin();
+            horizontal.setValue(target);
+            assertEquals(target, horizontal.getValue(), 0.5);
+            boardView.fit();
+            assertTrue(horizontal.isDisabled());
             return null;
         });
     }

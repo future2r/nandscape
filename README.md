@@ -100,3 +100,6 @@ If it fails because of the code, fix it and release the next version instead of 
 ## License
 
 [MIT License](LICENSE)
+
+The board lettering uses IBM Plex Sans Condensed, licensed under the
+[SIL Open Font License 1.1](src/main/resources/name/ulbricht/nandscape/fonts/OFL.txt).

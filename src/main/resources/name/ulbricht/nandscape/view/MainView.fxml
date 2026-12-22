@@ -91,6 +91,9 @@
                 <Menu text="%menu.view">
                     <MenuItem fx:id="fitMenuItem" text="%menu.view.fit" onAction="#handleFit"
                         accelerator="Shortcut+0" />
+                    <MenuItem text="%menu.view.zoomIn" onAction="#handleZoomIn" accelerator="Shortcut+Plus" />
+                    <MenuItem text="%menu.view.zoomOut" onAction="#handleZoomOut" accelerator="Shortcut+Minus" />
+                    <MenuItem text="%menu.view.actualSize" onAction="#handleActualSize" accelerator="Shortcut+1" />
                     <CheckMenuItem fx:id="analyzerMenuItem" text="%menu.view.analyzer" accelerator="Shortcut+L" />
                     <SeparatorMenuItem />
                     <Menu text="%menu.view.appearance">
@@ -345,6 +348,12 @@
             <Label fx:id="statusLabel" />
             <Region HBox.hgrow="ALWAYS" />
             <Label fx:id="simulationLabel" />
+            <Separator orientation="VERTICAL" />
+            <Button fx:id="zoomButton" styleClass="zoom-button" onAction="#handleActualSize" focusTraversable="false">
+                <tooltip>
+                    <Tooltip text="%status.zoom.tip" />
+                </tooltip>
+            </Button>
         </HBox>
     </bottom>
 </BorderPane>

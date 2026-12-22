@@ -1,5 +1,7 @@
 package name.ulbricht.nandscape.view;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -7,13 +9,17 @@ import java.util.Optional;
 import java.util.Random;
 
 import javafx.animation.AnimationTimer;
+import javafx.beans.property.ReadOnlyDoubleProperty;
+import javafx.beans.property.ReadOnlyDoubleWrapper;
 import javafx.css.CssMetaData;
 import javafx.css.Styleable;
 import javafx.css.StyleableProperty;
 import javafx.css.StyleablePropertyFactory;
+import javafx.geometry.Orientation;
 import javafx.geometry.VPos;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
+import javafx.scene.control.ScrollBar;
 import javafx.scene.image.Image;
 import javafx.scene.image.WritableImage;
 import javafx.scene.input.DragEvent;
@@ -35,7 +41,6 @@ import javafx.scene.shape.ArcType;
 import javafx.scene.shape.StrokeLineCap;
 import javafx.scene.shape.StrokeLineJoin;
 import javafx.scene.text.Font;
-import javafx.scene.text.FontWeight;
 import javafx.scene.text.Text;
 import javafx.scene.text.TextAlignment;
 
@@ -67,8 +72,12 @@ public final class BoardView extends Region {
     private static final int GLASS_BOX_MARGIN = 3;
     private static final double DEFAULT_ZOOM = 2;
     private static final double ZOOM_STEP = 1.1;
-    /// The margin around the circuit when it is fitted into the window, in grid units.
-    private static final double FIT_MARGIN = 3;
+    /// The zoom factors that Ctrl++ and Ctrl+- step through, from [#MIN_ZOOM] to [#MAX_ZOOM].
+    private static final List<Double> ZOOM_STEPS = List.of(MIN_ZOOM, 0.75, 1.0, 1.5, 2.0, 3.0, 4.0, MAX_ZOOM);
+    /// How close a zoom factor must be to a step to count as that step.
+    private static final double ZOOM_EPSILON = 0.001;
+    /// The margin around the board when it is fitted into the window, in grid units.
+    private static final double FIT_MARGIN = 1;
     private static final double GLYPH_MARGIN = 0.5;
     private static final String GLYPH = "#glyph";
     private static final double MIN_GLYPH_FONT = 8;
@@ -77,6 +86,23 @@ public final class BoardView extends Region {
     /// How wide a thread of the glass weave is, in pixels.
     private static final int THREAD_WIDTH = 4;
     private static final Image MASK_TEXTURE = maskTexture();
+    private static final Image MAT_TEXTURE = matTexture();
+    /// The font of all lettering on the board, shipped with the application so that it looks the same everywhere.
+    private static final String FONT_MEDIUM = loadFont("IBMPlexSansCondensed-Medium.ttf");
+    private static final String FONT_SEMI_BOLD = loadFont("IBMPlexSansCondensed-SemiBold.ttf");
+    /// Below this font height in pixels, lettering on a body is drawn light and bolder instead of etched.
+    private static final double MIN_ETCHED_FONT = 7;
+    /// How far the dark copy of etched lettering lies up and to the left, in grid units.
+    private static final double ETCH_OFFSET = 0.05;
+    /// The free space between the circuit and the edge of the board, in grid units.
+    private static final double BOARD_MARGIN = 4;
+    private static final double MIN_BOARD_WIDTH = 40;
+    private static final double MIN_BOARD_HEIGHT = 24;
+    private static final double BOARD_RADIUS = 1;
+    /// How far the mounting holes lie from both edges of the board, in grid units.
+    private static final double HOLE_INSET = 1.5;
+    /// The width of a trace at 0 and at 1, in grid units.
+    private static final double TRACE_WIDTH = 0.22;
     private static final double CHIP_NAME_SIZE = 0.7;
     private static final double MIN_CHIP_NAME_SIZE = 0.35;
     /// How much of a chip's width the pin names on both sides take.
@@ -92,6 +118,8 @@ public final class BoardView extends Region {
     private static final StyleablePropertyFactory<BoardView> STYLES =
             new StyleablePropertyFactory<>(Region.getClassCssMetaData());
 
+    private final StyleableProperty<Paint> workbenchColor = STYLES.createStyleablePaintProperty(this,
+            "workbenchColor", "-workbench-color", v -> v.workbenchColor, Color.DIMGRAY);
     private final StyleableProperty<Paint> boardColor =
             STYLES.createStyleablePaintProperty(this, "boardColor", "-board-color", v -> v.boardColor, Color.GREEN);
     private final StyleableProperty<Paint> silkscreenColor = STYLES.createStyleablePaintProperty(this,
@@ -106,6 +134,8 @@ public final class BoardView extends Region {
             STYLES.createStyleablePaintProperty(this, "chipColor", "-chip-color", v -> v.chipColor, Color.BLACK);
     private final StyleableProperty<Paint> markingColor = STYLES.createStyleablePaintProperty(this,
             "markingColor", "-marking-color", v -> v.markingColor, Color.GRAY);
+    private final StyleableProperty<Paint> markingSmallColor = STYLES.createStyleablePaintProperty(this,
+            "markingSmallColor", "-marking-small-color", v -> v.markingSmallColor, Color.LIGHTGRAY);
     private final StyleableProperty<Paint> leadColor =
             STYLES.createStyleablePaintProperty(this, "leadColor", "-lead-color", v -> v.leadColor, Color.SILVER);
     private final StyleableProperty<Paint> glassBoxBoardColor = STYLES.createStyleablePaintProperty(this,
@@ -123,12 +153,21 @@ public final class BoardView extends Region {
 
     private final BoardViewModel viewModel;
     private final Canvas canvas = new Canvas();
+    private final ScrollBar horizontalBar = new ScrollBar();
+    private final ScrollBar verticalBar = new ScrollBar();
+    /// Where the scrolled area begins, in pixels of the canvas, as the scroll bars were last set.
+    private double scrollLeft;
+    private double scrollTop;
+    /// Set while the scroll bars are set from the drawing, so that this is not taken as scrolling.
+    private boolean updatingBars;
     /// Whether this is a picture of a single component in the palette rather than the board.
     private final boolean glyph;
-    private double zoom = DEFAULT_ZOOM;
+    private final ReadOnlyDoubleWrapper zoom = new ReadOnlyDoubleWrapper(this, "zoom", DEFAULT_ZOOM);
     private double offsetX = GRID * DEFAULT_ZOOM;
     private double offsetY = GRID * DEFAULT_ZOOM;
     private boolean spaceDown;
+    /// Whether [#fit()] was called before the board had a size.
+    private boolean fitPending;
     /// The path of the instance whose inside is being drawn, followed by `/`; empty for the displayed circuit.
     private String prefix = "";
     private boolean panning;
@@ -142,10 +181,25 @@ public final class BoardView extends Region {
     public BoardView(final BoardViewModel viewModel) {
         this(viewModel, false);
         setFocusTraversable(true);
-        addEventHandler(MouseEvent.MOUSE_PRESSED, this::mousePressed);
-        addEventHandler(MouseEvent.MOUSE_DRAGGED, this::mouseDragged);
-        addEventHandler(MouseEvent.MOUSE_RELEASED, this::mouseReleased);
-        addEventHandler(MouseEvent.MOUSE_MOVED, e -> viewModel.moved(modelX(e.getX()), modelY(e.getY())));
+        // the mouse edits on the drawing only, not on the scroll bars
+        this.canvas.addEventHandler(MouseEvent.MOUSE_PRESSED, this::mousePressed);
+        this.canvas.addEventHandler(MouseEvent.MOUSE_DRAGGED, this::mouseDragged);
+        this.canvas.addEventHandler(MouseEvent.MOUSE_RELEASED, this::mouseReleased);
+        this.canvas.addEventHandler(MouseEvent.MOUSE_MOVED,
+                e -> viewModel.moved(modelX(e.getX()), modelY(e.getY())));
+        this.horizontalBar.setOrientation(Orientation.HORIZONTAL);
+        this.verticalBar.setOrientation(Orientation.VERTICAL);
+        for (final var bar : List.of(this.horizontalBar, this.verticalBar)) {
+            bar.setFocusTraversable(false);
+            bar.valueProperty().subscribe(this::scrolledBy);
+            // the range follows the board again once the mouse lets go of the bar
+            bar.pressedProperty().subscribe(pressed -> {
+                if (!pressed) {
+                    redraw();
+                }
+            });
+            getChildren().add(bar);
+        }
         addEventHandler(ScrollEvent.SCROLL, this::scrolled);
         addEventHandler(KeyEvent.KEY_PRESSED, this::keyPressed);
         addEventHandler(KeyEvent.KEY_RELEASED, e -> {
@@ -215,70 +269,192 @@ public final class BoardView extends Region {
     ///
     /// @return 1 for 100 %
     public double getZoom() {
-        return this.zoom;
+        return this.zoom.get();
     }
 
-    /// Fits the circuit into the visible area (Ctrl+0).
-    public void fit() {
-        final var editor = this.viewModel.editor();
-        final var circuit = editor.circuit();
-        if (circuit.components().isEmpty() && circuit.junctions().isEmpty()) {
-            this.zoom = DEFAULT_ZOOM;
-            this.offsetX = GRID * this.zoom;
-            this.offsetY = GRID * this.zoom;
-            redraw();
+    /// Returns the zoom factor as a property, 1 for 100 %.
+    ///
+    /// @return the zoom factor
+    public ReadOnlyDoubleProperty zoomProperty() {
+        return this.zoom.getReadOnlyProperty();
+    }
+
+    /// Zooms in to the next step (Ctrl++), around the middle of the visible area.
+    public void zoomIn() {
+        for (final var step : ZOOM_STEPS) {
+            if (step > this.zoom.get() + ZOOM_EPSILON) {
+                zoomTo(step);
+                return;
+            }
+        }
+    }
+
+    /// Zooms out to the previous step (Ctrl+-), around the middle of the visible area.
+    public void zoomOut() {
+        for (var index = ZOOM_STEPS.size() - 1; index >= 0; index--) {
+            if (ZOOM_STEPS.get(index) < this.zoom.get() - ZOOM_EPSILON) {
+                zoomTo(ZOOM_STEPS.get(index));
+                return;
+            }
+        }
+    }
+
+    /// Shows the board at 100 % (Ctrl+1), one grid unit being 10 px, around the middle of the visible area.
+    public void actualSize() {
+        zoomTo(1);
+    }
+
+    /// Sets the scroll bars to the board and its margin, or to the visible area where that reaches further. While a
+    /// thumb is dragged, its range stays as it was, so that the thumb does not run away from the mouse.
+    private void updateScrollBars(final Bounds board) {
+        this.updatingBars = true;
+        try {
+            this.scrollLeft = setScrollBar(this.horizontalBar, px(board.left() - FIT_MARGIN),
+                    px(board.right() + FIT_MARGIN), this.canvas.getWidth(), this.scrollLeft);
+            this.scrollTop = setScrollBar(this.verticalBar, py(board.top() - FIT_MARGIN),
+                    py(board.bottom() + FIT_MARGIN), this.canvas.getHeight(), this.scrollTop);
+        } finally {
+            this.updatingBars = false;
+        }
+    }
+
+    /// Sets a scroll bar to content from `start` to `end`, in pixels of the canvas, of which `0` to `visible` is
+    /// shown.
+    ///
+    /// @return where the scrolled area begins, in pixels of the canvas
+    private static double setScrollBar(final ScrollBar bar, final double start, final double end,
+            final double visible, final double previous) {
+        if (bar.isPressed()) {
+            return previous;
+        }
+        final var from = Math.min(start, 0);
+        final var to = Math.max(end, visible);
+        final var max = Math.max(0, to - from - visible);
+        bar.setMin(0);
+        bar.setMax(max);
+        // the thumb takes the share of the content that is visible
+        bar.setVisibleAmount(max <= 0 ? 1 : max * visible / (to - from));
+        bar.setUnitIncrement(GRID * 2);
+        bar.setBlockIncrement(visible * 0.9);
+        bar.setValue(-from);
+        bar.setDisable(max <= 0);
+        return from;
+    }
+
+    /// Moves the board when a scroll bar is moved by the user.
+    private void scrolledBy() {
+        if (this.updatingBars) {
             return;
         }
-        var left = Double.MAX_VALUE;
-        var top = Double.MAX_VALUE;
-        var right = -Double.MAX_VALUE;
-        var bottom = -Double.MAX_VALUE;
-        for (final var component : circuit.components()) {
-            final var footprint = editor.footprint(component);
-            left = Math.min(left, component.x());
-            top = Math.min(top, component.y() - (this.glyph ? 0 : 1));
-            right = Math.max(right, component.x() + footprint.width());
-            bottom = Math.max(bottom, component.y() + footprint.height());
+        final var left = -this.horizontalBar.getValue();
+        final var top = -this.verticalBar.getValue();
+        this.offsetX += left - this.scrollLeft;
+        this.offsetY += top - this.scrollTop;
+        this.scrollLeft = left;
+        this.scrollTop = top;
+        redraw();
+    }
+
+    /// Sets the zoom and keeps the point in the middle of the visible area where it is.
+    private void zoomTo(final double zoom) {
+        final var centerX = this.canvas.getWidth() / 2;
+        final var centerY = this.canvas.getHeight() / 2;
+        final var x = gridX(centerX);
+        final var y = gridY(centerY);
+        this.zoom.set(zoom);
+        this.offsetX = centerX - x * GRID * zoom;
+        this.offsetY = centerY - y * GRID * zoom;
+        redraw();
+    }
+
+    /// Fits the board into the visible area (Ctrl+0); a picture in the palette fits its component.
+    public void fit() {
+        if (!this.glyph && (this.canvas.getWidth() <= 0 || this.canvas.getHeight() <= 0)) {
+            // not laid out yet: fitted as soon as it has a size
+            this.fitPending = true;
+            return;
         }
-        for (final var wire : circuit.wires()) {
-            for (final var point : editor.route(wire)) {
-                left = Math.min(left, point.x());
-                top = Math.min(top, point.y());
-                right = Math.max(right, point.x());
-                bottom = Math.max(bottom, point.y());
+        double left;
+        double top;
+        double right;
+        double bottom;
+        if (this.glyph) {
+            final var editor = this.viewModel.editor();
+            left = Double.MAX_VALUE;
+            top = Double.MAX_VALUE;
+            right = -Double.MAX_VALUE;
+            bottom = -Double.MAX_VALUE;
+            for (final var component : editor.circuit().components()) {
+                final var footprint = editor.footprint(component);
+                left = Math.min(left, component.x());
+                top = Math.min(top, component.y());
+                right = Math.max(right, component.x() + footprint.width());
+                bottom = Math.max(bottom, component.y() + footprint.height());
             }
+            left -= GLYPH_MARGIN;
+            top -= GLYPH_MARGIN;
+            right += GLYPH_MARGIN;
+            bottom += GLYPH_MARGIN;
+        } else {
+            final var editor = this.viewModel.displayed();
+            final var boxes = openGlassBoxes(editor);
+            final var stretches = boxes.stream().map(GlassBox::stretch).toList();
+            final var routes = editor.circuit().wires().stream()
+                    .map(wire -> editor.route(wire).stream().map(p -> map(p, stretches)).toList()).toList();
+            final var board = boardBounds(editor, boxes, stretches, routes);
+            left = board.left() - FIT_MARGIN;
+            top = board.top() - FIT_MARGIN;
+            right = board.right() + FIT_MARGIN;
+            bottom = board.bottom() + FIT_MARGIN;
         }
-        for (final var id : this.viewModel.openGlassBoxes()) {
-            final var box = glassBox(editor, id);
-            if (box.isPresent()) {
-                final var chip = box.get().chip();
-                top = Math.min(top, chip.y() - 3);
-                right = Math.max(right, chip.x() + box.get().width());
-                bottom = Math.max(bottom, chip.y() + box.get().height() + 1);
-                right += box.get().stretch().dx();
-                bottom += box.get().stretch().dy();
-            }
-        }
-        final var margin = this.glyph ? GLYPH_MARGIN : FIT_MARGIN;
-        left -= margin;
-        top -= margin;
-        right += margin;
-        bottom += margin;
-        final var width = Math.max(1, getWidth());
-        final var height = Math.max(1, getHeight());
+        final var width = Math.max(1, this.canvas.getWidth());
+        final var height = Math.max(1, this.canvas.getHeight());
         final var fitting = Math.min(width / ((right - left) * GRID), height / ((bottom - top) * GRID));
-        this.zoom = this.glyph ? fitting : Math.clamp(fitting, MIN_ZOOM, MAX_ZOOM);
-        final var scale = GRID * this.zoom;
+        this.zoom.set(this.glyph ? fitting : Math.clamp(fitting, MIN_ZOOM, MAX_ZOOM));
+        final var scale = GRID * this.zoom.get();
         this.offsetX = (width - (right + left) * scale) / 2;
         this.offsetY = (height - (bottom + top) * scale) / 2;
         redraw();
     }
 
+    // the board takes the space it gets: its drawing and scroll bars follow its size, so they must not make it grow
+    @Override
+    protected double computePrefWidth(final double height) {
+        return this.glyph ? super.computePrefWidth(height) : 0;
+    }
+
+    @Override
+    protected double computePrefHeight(final double width) {
+        return this.glyph ? super.computePrefHeight(width) : 0;
+    }
+
+    @Override
+    protected double computeMinWidth(final double height) {
+        return this.glyph ? super.computeMinWidth(height) : 0;
+    }
+
+    @Override
+    protected double computeMinHeight(final double width) {
+        return this.glyph ? super.computeMinHeight(width) : 0;
+    }
+
     @Override
     protected void layoutChildren() {
-        this.canvas.setWidth(getWidth());
-        this.canvas.setHeight(getHeight());
         if (this.glyph) {
+            this.canvas.setWidth(getWidth());
+            this.canvas.setHeight(getHeight());
+        } else {
+            final var barHeight = this.horizontalBar.prefHeight(-1);
+            final var barWidth = this.verticalBar.prefWidth(-1);
+            final var width = Math.max(0, getWidth() - barWidth);
+            final var height = Math.max(0, getHeight() - barHeight);
+            this.canvas.setWidth(width);
+            this.canvas.setHeight(height);
+            this.horizontalBar.resizeRelocate(0, height, width, barHeight);
+            this.verticalBar.resizeRelocate(width, 0, barWidth, height);
+        }
+        if (this.glyph || this.fitPending && this.canvas.getWidth() > 0 && this.canvas.getHeight() > 0) {
+            this.fitPending = false;
             fit();
         } else {
             redraw();
@@ -375,10 +551,10 @@ public final class BoardView extends Region {
     private void scrolled(final ScrollEvent e) {
         if (e.isControlDown()) {
             final var factor = e.getDeltaY() > 0 ? ZOOM_STEP : 1 / ZOOM_STEP;
-            final var newZoom = Math.clamp(this.zoom * factor, MIN_ZOOM, MAX_ZOOM);
+            final var newZoom = Math.clamp(this.zoom.get() * factor, MIN_ZOOM, MAX_ZOOM);
             final var x = gridX(e.getX());
             final var y = gridY(e.getY());
-            this.zoom = newZoom;
+            this.zoom.set(newZoom);
             this.offsetX = e.getX() - x * GRID * newZoom;
             this.offsetY = e.getY() - y * GRID * newZoom;
         } else if (e.isShiftDown()) {
@@ -408,7 +584,7 @@ public final class BoardView extends Region {
     }
 
     private double scale() {
-        return GRID * this.zoom;
+        return GRID * this.zoom.get();
     }
 
     private double gridX(final double x) {
@@ -438,19 +614,10 @@ public final class BoardView extends Region {
             g.setFill(this.boardColor.getValue());
             g.fillRoundRect(0, 0, width, height, 6, 6);
         } else {
-            g.setFill(this.boardColor.getValue());
+            // the workbench: a grey ESD mat with a fine grain
+            g.setFill(this.workbenchColor.getValue());
             g.fillRect(0, 0, width, height);
-            drawGrid(g, width, height);
-            // the glass weave under the mask, light falling from the upper left, darker edges
-            g.setFill(new ImagePattern(MASK_TEXTURE, 0, 0, TEXTURE_SIZE, TEXTURE_SIZE, false));
-            g.fillRect(0, 0, width, height);
-            g.setFill(new LinearGradient(0, 0, width, height, false, CycleMethod.NO_CYCLE,
-                    new Stop(0, Color.WHITE.deriveColor(0, 1, 1, 0.09)), new Stop(0.45, Color.TRANSPARENT),
-                    new Stop(1, Color.BLACK.deriveColor(0, 1, 1, 0.18))));
-            g.fillRect(0, 0, width, height);
-            g.setFill(new RadialGradient(0, 0, width / 2, height * 0.45, Math.max(width, height) * 0.75, false,
-                    CycleMethod.NO_CYCLE, new Stop(0.6, Color.TRANSPARENT),
-                    new Stop(1, Color.BLACK.deriveColor(0, 1, 1, 0.28))));
+            g.setFill(new ImagePattern(MAT_TEXTURE, 0, 0, TEXTURE_SIZE, TEXTURE_SIZE, false));
             g.fillRect(0, 0, width, height);
         }
 
@@ -458,8 +625,15 @@ public final class BoardView extends Region {
         final var circuit = editor.circuit();
         final var boxes = openGlassBoxes(editor);
         final var stretches = boxes.stream().map(GlassBox::stretch).toList();
-        for (final var wire : circuit.wires()) {
-            drawWire(g, wire, editor.route(wire).stream().map(p -> map(p, stretches)).toList());
+        final var routes = circuit.wires().stream()
+                .map(wire -> editor.route(wire).stream().map(p -> map(p, stretches)).toList()).toList();
+        if (!this.glyph) {
+            final var board = boardBounds(editor, boxes, stretches, routes);
+            drawBoard(g, editor, board);
+            updateScrollBars(board);
+        }
+        for (var index = 0; index < routes.size(); index++) {
+            drawWire(g, circuit.wires().get(index), routes.get(index));
         }
         for (final var junction : circuit.junctions()) {
             final var at = map(new Point(junction.x(), junction.y()), stretches);
@@ -740,15 +914,186 @@ public final class BoardView extends Region {
         return image;
     }
 
-    private void drawGrid(final GraphicsContext g, final double width, final double height) {
+    /// Draws a tile of the ESD mat of the workbench: a fine, even grain.
+    private static Image matTexture() {
+        final var random = new Random(2);
+        final var image = new WritableImage(TEXTURE_SIZE, TEXTURE_SIZE);
+        final var writer = image.getPixelWriter();
+        for (var x = 0; x < TEXTURE_SIZE; x++) {
+            for (var y = 0; y < TEXTURE_SIZE; y++) {
+                final var grain = random.nextDouble();
+                writer.setColor(x, y, grain < 0.5 ? Color.WHITE.deriveColor(0, 1, 1, grain * 0.06)
+                        : Color.BLACK.deriveColor(0, 1, 1, (grain - 0.5) * 0.1));
+            }
+        }
+        return image;
+    }
+
+    /// Loads a font shipped with the application.
+    ///
+    /// @return the name of the font
+    private static String loadFont(final String file) {
+        try (var input = BoardView.class.getResourceAsStream("/name/ulbricht/nandscape/fonts/" + file)) {
+            final var font = input == null ? null : Font.loadFont(input, MIN_GLYPH_FONT);
+            if (font == null) {
+                throw new IllegalStateException("font not found: " + file);
+            }
+            return font.getName();
+        } catch (final IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private static Font font(final boolean semiBold, final double size) {
+        return new Font(semiBold ? FONT_SEMI_BOLD : FONT_MEDIUM, size);
+    }
+
+    /// The board around the displayed circuit, in grid units.
+    private record Bounds(double left, double top, double right, double bottom) {
+
+        double width() {
+            return this.right - this.left;
+        }
+
+        double height() {
+            return this.bottom - this.top;
+        }
+    }
+
+    /// Computes the board: everything that is drawn with a margin around it, at least a minimum size; an empty
+    /// circuit gets the board from the origin.
+    private Bounds boardBounds(final Editor editor, final List<GlassBox> boxes, final List<Stretch> stretches,
+            final List<List<Point>> routes) {
+        var left = Double.MAX_VALUE;
+        var top = Double.MAX_VALUE;
+        var right = -Double.MAX_VALUE;
+        var bottom = -Double.MAX_VALUE;
+        final var circuit = editor.circuit();
+        for (final var component : circuit.components()) {
+            final var at = map(new Point(component.x(), component.y()), stretches);
+            final var footprint = editor.footprint(component);
+            left = Math.min(left, at.x());
+            top = Math.min(top, at.y() - 1);
+            right = Math.max(right, at.x() + footprint.width());
+            bottom = Math.max(bottom, at.y() + footprint.height());
+        }
+        for (final var route : routes) {
+            for (final var point : route) {
+                left = Math.min(left, point.x());
+                top = Math.min(top, point.y());
+                right = Math.max(right, point.x());
+                bottom = Math.max(bottom, point.y());
+            }
+        }
+        for (final var junction : circuit.junctions()) {
+            final var at = map(new Point(junction.x(), junction.y()), stretches);
+            left = Math.min(left, at.x());
+            top = Math.min(top, at.y());
+            right = Math.max(right, at.x());
+            bottom = Math.max(bottom, at.y());
+        }
+        for (final var box : boxes) {
+            final var at = map(new Point(box.chip().x(), box.chip().y()), stretches);
+            top = Math.min(top, at.y() - 2.4);
+            right = Math.max(right, at.x() + box.width());
+            bottom = Math.max(bottom, at.y() + box.height() + 0.6);
+        }
+        if (left > right) {
+            return new Bounds(0, 0, MIN_BOARD_WIDTH, MIN_BOARD_HEIGHT);
+        }
+        left = Math.floor(left - BOARD_MARGIN);
+        top = Math.floor(top - BOARD_MARGIN);
+        right = Math.ceil(right + BOARD_MARGIN);
+        bottom = Math.ceil(bottom + BOARD_MARGIN);
+        if (right - left < MIN_BOARD_WIDTH) {
+            left = Math.floor((left + right - MIN_BOARD_WIDTH) / 2);
+            right = left + MIN_BOARD_WIDTH;
+        }
+        if (bottom - top < MIN_BOARD_HEIGHT) {
+            top = Math.floor((top + bottom - MIN_BOARD_HEIGHT) / 2);
+            bottom = top + MIN_BOARD_HEIGHT;
+        }
+        return new Bounds(left, top, right, bottom);
+    }
+
+    /// Draws the board on the workbench: its shadow, the solder mask with grid, glass weave and light, the outline,
+    /// a mounting hole in every corner and the name of the circuit as its title.
+    private void drawBoard(final GraphicsContext g, final Editor editor, final Bounds bounds) {
+        final var scale = scale();
+        final var left = px(bounds.left());
+        final var top = py(bounds.top());
+        final var w = bounds.width() * scale;
+        final var h = bounds.height() * scale;
+        final var radius = BOARD_RADIUS * scale;
+        g.setFill(Color.BLACK.deriveColor(0, 1, 1, 0.18));
+        g.fillRoundRect(left + 0.35 * scale, top + 0.6 * scale, w, h, 2.6 * radius, 2.6 * radius);
+        g.setFill(Color.BLACK.deriveColor(0, 1, 1, 0.3));
+        g.fillRoundRect(left + 0.15 * scale, top + 0.25 * scale, w, h, 2 * radius, 2 * radius);
+        g.save();
+        roundRectPath(g, left, top, w, h, radius);
+        g.clip();
+        g.setFill(this.boardColor.getValue());
+        g.fillRect(left, top, w, h);
+        drawGrid(g, bounds);
+        // the glass weave under the mask, light falling from the upper left, darker edges
+        g.setFill(new ImagePattern(MASK_TEXTURE, 0, 0, TEXTURE_SIZE, TEXTURE_SIZE, false));
+        g.fillRect(left, top, w, h);
+        g.setFill(new LinearGradient(left, top, left + w, top + h, false, CycleMethod.NO_CYCLE,
+                new Stop(0, Color.WHITE.deriveColor(0, 1, 1, 0.09)), new Stop(0.45, Color.TRANSPARENT),
+                new Stop(1, Color.BLACK.deriveColor(0, 1, 1, 0.18))));
+        g.fillRect(left, top, w, h);
+        g.setFill(new RadialGradient(0, 0, left + w / 2, top + h * 0.45, Math.max(w, h) * 0.75, false,
+                CycleMethod.NO_CYCLE, new Stop(0.6, Color.TRANSPARENT),
+                new Stop(1, Color.BLACK.deriveColor(0, 1, 1, 0.28))));
+        g.fillRect(left, top, w, h);
+        g.restore();
+        g.setStroke(Color.BLACK.deriveColor(0, 1, 1, 0.5));
+        g.setLineWidth(1);
+        g.strokeRoundRect(left, top, w, h, 2 * radius, 2 * radius);
+        for (final var x : new double[] {bounds.left() + HOLE_INSET, bounds.right() - HOLE_INSET}) {
+            for (final var y : new double[] {bounds.top() + HOLE_INSET, bounds.bottom() - HOLE_INSET}) {
+                drawMountingHole(g, x, y);
+            }
+        }
+        text(g, editor.circuit().name().toUpperCase(Locale.ROOT), bounds.left() + 2 * HOLE_INSET,
+                bounds.bottom() - HOLE_INSET, 0.8, this.silkscreenColor, TextAlignment.LEFT, true);
+    }
+
+    /// A plated mounting hole: a tinned ring with the workbench showing through.
+    private void drawMountingHole(final GraphicsContext g, final double x, final double y) {
+        final var scale = scale();
+        final var r = 0.7 * scale;
+        final var tin = color(this.leadColor);
+        g.setFill(new RadialGradient(0, 0, px(x) - r * 0.3, py(y) - r * 0.35, r * 1.4, false, CycleMethod.NO_CYCLE,
+                new Stop(0, Color.WHITE), new Stop(0.5, tin), new Stop(1, tin.darker())));
+        g.fillOval(px(x) - r, py(y) - r, 2 * r, 2 * r);
+        final var hole = 0.4 * scale;
+        g.setFill(color(this.workbenchColor).darker());
+        g.fillOval(px(x) - hole, py(y) - hole, 2 * hole, 2 * hole);
+    }
+
+    private static void roundRectPath(final GraphicsContext g, final double x, final double y, final double w,
+            final double h, final double r) {
+        g.beginPath();
+        g.moveTo(x + r, y);
+        g.arcTo(x + w, y, x + w, y + h, r);
+        g.arcTo(x + w, y + h, x, y + h, r);
+        g.arcTo(x, y + h, x, y, r);
+        g.arcTo(x, y, x + w, y, r);
+        g.closePath();
+    }
+
+    private void drawGrid(final GraphicsContext g, final Bounds bounds) {
         final var scale = scale();
         if (scale < 6) {
             return;
         }
         g.setFill(color(this.silkscreenColor).deriveColor(0, 1, 1, 0.12));
         final var size = Math.max(1, scale / 12);
-        for (var x = Math.ceil(gridX(0)); x <= gridX(width); x++) {
-            for (var y = Math.ceil(gridY(0)); y <= gridY(height); y++) {
+        final var right = Math.min(bounds.right(), gridX(this.canvas.getWidth()));
+        final var bottom = Math.min(bounds.bottom(), gridY(this.canvas.getHeight()));
+        for (var x = Math.ceil(Math.max(bounds.left(), gridX(0))); x <= right; x++) {
+            for (var y = Math.ceil(Math.max(bounds.top(), gridY(0))); y <= bottom; y++) {
                 g.fillRect(px(x) - size / 2, py(y) - size / 2, size, size);
             }
         }
@@ -781,26 +1126,26 @@ public final class BoardView extends Region {
             tracePath(g, route);
             g.setLineDashes();
         } else if (value == Logic.ONE) {
-            // the glow of the lit copper, then the copper bed under it, then the trace itself
+            // the glow of the lit copper, then a narrow copper bed under it, then the trace itself, as wide as at 0
             g.setStroke(color(this.highColor).deriveColor(0, 1, 1, 0.22));
-            g.setLineWidth(0.75 * scale);
+            g.setLineWidth(0.65 * scale);
             tracePath(g, route);
             g.setStroke(color(this.highColor).deriveColor(0, 1, 0.5, 0.6));
-            g.setLineWidth(0.48 * scale);
+            g.setLineWidth(0.34 * scale);
             tracePath(g, route);
             g.setStroke(this.highColor.getValue());
-            g.setLineWidth(0.28 * scale);
+            g.setLineWidth(TRACE_WIDTH * scale);
             tracePath(g, route);
         } else {
             // copper under the mask stands out a little: a shadow below, the trace, a light edge on top
             g.save();
-            g.translate(0.04 * scale, 0.05 * scale);
-            g.setStroke(Color.BLACK.deriveColor(0, 1, 1, 0.35));
-            g.setLineWidth(0.22 * scale);
+            g.translate(0.04 * scale, 0.06 * scale);
+            g.setStroke(Color.BLACK.deriveColor(0, 1, 1, 0.4));
+            g.setLineWidth((TRACE_WIDTH + 0.02) * scale);
             tracePath(g, route);
             g.restore();
             g.setStroke(this.lowColor.getValue());
-            g.setLineWidth(0.2 * scale);
+            g.setLineWidth(TRACE_WIDTH * scale);
             tracePath(g, route);
             g.save();
             g.translate(-0.02 * scale, -0.03 * scale);
@@ -875,8 +1220,10 @@ public final class BoardView extends Region {
                 default -> throw new IllegalStateException(type.get().name());
             }
         }
+        // the leads of a through-hole chip end in round solder joints
+        final var joints = type.isEmpty() || type.get() == PrimitiveType.ROM;
         for (final var pad : footprint.pads()) {
-            drawPad(g, component, pad);
+            drawPad(g, component, pad, joints);
         }
         if (selected(component.id())) {
             drawSelection(g, x, y - (type.isPresent() && type.get().isGate() ? 1 : 0), footprint.width(),
@@ -897,8 +1244,7 @@ public final class BoardView extends Region {
             case XOR -> "=1";
             default -> "";
         };
-        text(g, qualifier, x + footprint.width() / 2.0, y + footprint.height() / 2.0, 1.1, this.markingColor,
-                TextAlignment.CENTER, true);
+        etched(g, qualifier, x + footprint.width() / 2.0, y + footprint.height() / 2.0, 1.1, TextAlignment.CENTER);
         if (type == PrimitiveType.NOT || type == PrimitiveType.NAND || type == PrimitiveType.NOR) {
             final var r = 0.28 * scale();
             final var out = footprint.pad("Y").orElseThrow();
@@ -913,30 +1259,62 @@ public final class BoardView extends Region {
             final String name) {
         final var x = component.x();
         final var y = component.y();
-        drawLeads(g, component, footprint, 1);
+        for (final var pad : footprint.pads()) {
+            // a wide shoulder at the body, then the thin lead down to the solder joint
+            final var padX = component.x() + pad.x();
+            final var padY = component.y() + pad.y();
+            final var body = pad.output() ? x + footprint.width() - 1 : x + 1;
+            final var inward = pad.output() ? -1 : 1;
+            lead(g, body - inward * 0.35, padY, body + inward * 0.05, padY, 0.5);
+            lead(g, padX, padY, body - inward * 0.3, padY, 0.2);
+        }
         drawBody(g, x + 1, y, footprint.width() - 2, footprint.height());
-        final var scale = scale();
-        g.setFill(color(this.chipColor).darker());
-        g.fillArc(px(x + footprint.width() / 2.0) - 0.4 * scale, py(y) - 0.4 * scale, 0.8 * scale, 0.8 * scale,
-                180, 180, ArcType.CHORD);
-        g.fillOval(px(x + 1.35) - 0.12 * scale, py(y + 0.35) - 0.12 * scale, 0.24 * scale, 0.24 * scale);
+        drawRecesses(g, x, y, footprint);
         if (this.glyph) {
             // a picture in the palette is too small for the markings
             return;
         }
         for (final var pad : footprint.pads()) {
-            text(g, pad.pin(), x + (pad.output() ? footprint.width() - 1.3 : 1.3), y + pad.y(), 0.6,
-                    this.markingColor, pad.output() ? TextAlignment.RIGHT : TextAlignment.LEFT, false);
+            etched(g, pad.pin(), x + (pad.output() ? footprint.width() - 1.3 : 1.3), y + pad.y(), 0.6,
+                    pad.output() ? TextAlignment.RIGHT : TextAlignment.LEFT);
         }
-        // the name goes between the pin names, broken into lines and made smaller if it is too long
-        final var fitted = fitName(name, footprint.width() - CHIP_NAME_MARGIN, footprint.height() - 1);
+        // the name goes between the pin names in capitals, broken into lines and made smaller if it is too long
+        final var fitted = fitName(name.toUpperCase(Locale.ROOT), footprint.width() - CHIP_NAME_MARGIN,
+                footprint.height() - 1);
         final var lineHeight = fitted.size() * LINE_SPACING;
         for (var i = 0; i < fitted.lines().size(); i++) {
-            text(g, fitted.lines().get(i), x + footprint.width() / 2.0,
+            etched(g, fitted.lines().get(i), x + footprint.width() / 2.0,
                     y + (footprint.height() - lineHeight * fitted.lines().size()) / 2.0 + lineHeight * (i + 0.5),
-                    fitted.size(), this.markingColor, TextAlignment.CENTER, true);
+                    fitted.size(), TextAlignment.CENTER);
         }
         designator(g, component, x + 1, y - 0.15);
+    }
+
+    /// Draws what is pressed into a chip: the notch and the pin-1 dimple, dark at the top with a light lower rim,
+    /// and the ejector mark at the bottom.
+    private void drawRecesses(final GraphicsContext g, final int x, final int y, final Footprint footprint) {
+        final var scale = scale();
+        final var chip = color(this.chipColor);
+        final var notchX = px(x + footprint.width() / 2.0);
+        final var notch = 0.4 * scale;
+        g.setFill(new LinearGradient(0, py(y), 0, py(y) + notch, false, CycleMethod.NO_CYCLE,
+                new Stop(0, chip.interpolate(Color.BLACK, 0.75)), new Stop(1, chip.interpolate(Color.WHITE, 0.05))));
+        g.fillArc(notchX - notch, py(y) - notch, 2 * notch, 2 * notch, 180, 180, ArcType.CHORD);
+        g.setStroke(chip.interpolate(Color.WHITE, 0.25));
+        g.setLineWidth(Math.max(0.6, 0.04 * scale));
+        g.strokeArc(notchX - notch, py(y) - notch, 2 * notch, 2 * notch, 200, 140, ArcType.OPEN);
+        final var dimple = 0.14 * scale;
+        final var dimpleX = px(x + 1.5);
+        final var dimpleY = py(y + 0.5);
+        g.setFill(new RadialGradient(0, 0, dimpleX + dimple * 0.3, dimpleY + dimple * 0.35, dimple * 1.2, false,
+                CycleMethod.NO_CYCLE, new Stop(0, chip.interpolate(Color.BLACK, 0.3)),
+                new Stop(0.7, chip.interpolate(Color.BLACK, 0.65)), new Stop(1, chip.interpolate(Color.WHITE, 0.2))));
+        g.fillOval(dimpleX - dimple, dimpleY - dimple, 2 * dimple, 2 * dimple);
+        if (footprint.height() >= 4) {
+            final var mark = 0.28 * scale;
+            g.setStroke(Color.BLACK.deriveColor(0, 1, 1, 0.4));
+            g.strokeOval(notchX - mark, py(y + footprint.height() - 0.6) - mark, 2 * mark, 2 * mark);
+        }
     }
 
     /// A name broken into lines that fit a width.
@@ -953,7 +1331,8 @@ public final class BoardView extends Region {
         var size = CHIP_NAME_SIZE;
         while (true) {
             // measured at a hundred times the size, as tiny fonts are measured imprecisely
-            final var font = Font.font("System", FontWeight.BOLD, size * MEASURE_SCALE);
+            // measured in the wider of the two weights, so that the lines do not change with the zoom
+            final var font = font(true, size * MEASURE_SCALE);
             final var limit = width * MEASURE_SCALE;
             final var lines = new ArrayList<String>();
             var widest = 0.0;
@@ -1083,7 +1462,7 @@ public final class BoardView extends Region {
         final var y = component.y();
         lead(g, x + 3.2, y + 1, x + 4, y + 1);
         drawBody(g, x + 0.2, y + 0.2, 3, 1.6);
-        text(g, "RST", x + 1.7, y + 1, 0.65, this.markingColor, TextAlignment.CENTER, true);
+        etched(g, "RST", x + 1.7, y + 1, 0.65, TextAlignment.CENTER);
         if (!this.glyph) {
             text(g, component.id().toUpperCase(Locale.ROOT), x + 1.7, y - 0.5, 0.75, this.silkscreenColor,
                     TextAlignment.CENTER, true);
@@ -1268,15 +1647,21 @@ public final class BoardView extends Region {
     }
 
     private void lead(final GraphicsContext g, final double x1, final double y1, final double x2, final double y2) {
+        lead(g, x1, y1, x2, y2, 0.3);
+    }
+
+    /// Draws a lead of a width in grid units.
+    private void lead(final GraphicsContext g, final double x1, final double y1, final double x2, final double y2,
+            final double width) {
         // a tinned lead is round: light along its middle, darker towards its edges
-        final var half = 0.15 * scale();
+        final var half = width / 2 * scale();
         final var horizontal = y1 == y2;
         final var base = color(this.leadColor);
         g.setStroke(new LinearGradient(horizontal ? 0 : px(x1) - half, horizontal ? py(y1) - half : 0,
                 horizontal ? 0 : px(x1) + half, horizontal ? py(y1) + half : 0, false, CycleMethod.NO_CYCLE,
                 new Stop(0, base.brighter()), new Stop(0.45, base), new Stop(1, base.darker())));
         g.setLineCap(StrokeLineCap.BUTT);
-        g.setLineWidth(0.3 * scale());
+        g.setLineWidth(width * scale());
         g.strokeLine(px(x1), py(y1), px(x2), py(y2));
     }
 
@@ -1285,8 +1670,9 @@ public final class BoardView extends Region {
         molded(g, x, y, width, height, 0.3, color(this.chipColor));
     }
 
-    /// Draws a molded or pressed body: a soft shadow below it, a light top edge fading into a dark bottom, a black
-    /// outline and a faint rim.
+    /// Draws a molded or pressed body with a bevel, light falling from the upper left: a soft shadow to the lower
+    /// right in two layers, sloped edges (the top one lightest, the bottom one darkest, the left lighter than the
+    /// right), the top face and a black outline.
     private void molded(final GraphicsContext g, final double x, final double y, final double width,
             final double height, final double radius, final Color base) {
         final var scale = scale();
@@ -1295,18 +1681,30 @@ public final class BoardView extends Region {
         final var w = width * scale;
         final var h = height * scale;
         final var arc = 2 * radius * scale;
-        g.setFill(Color.BLACK.deriveColor(0, 1, 1, 0.35));
-        g.fillRoundRect(left + 0.12 * scale, top + 0.2 * scale, w, h, arc, arc);
+        final var bevel = Math.min(0.25, 0.08 * Math.min(width, height)) * scale;
+        g.setFill(Color.BLACK.deriveColor(0, 1, 1, 0.18));
+        g.fillRoundRect(left + 0.22 * scale, top + 0.38 * scale, w, h, arc * 1.4, arc * 1.4);
+        g.setFill(Color.BLACK.deriveColor(0, 1, 1, 0.3));
+        g.fillRoundRect(left + 0.1 * scale, top + 0.18 * scale, w, h, arc, arc);
+        final var vertical = bevel / h;
         g.setFill(new LinearGradient(0, top, 0, top + h, false, CycleMethod.NO_CYCLE,
-                new Stop(0, base.interpolate(Color.WHITE, 0.14)), new Stop(Math.min(0.3, 0.5 / height), base),
-                new Stop(1, base.interpolate(Color.BLACK, 0.3))));
+                new Stop(0, base.interpolate(Color.WHITE, 0.24)),
+                new Stop(vertical, base.interpolate(Color.WHITE, 0.1)),
+                new Stop(1 - vertical, base.interpolate(Color.BLACK, 0.35)),
+                new Stop(1, base.interpolate(Color.BLACK, 0.6))));
         g.fillRoundRect(left, top, w, h, arc, arc);
+        final var horizontal = bevel / w;
+        g.setFill(new LinearGradient(left, 0, left + w, 0, false, CycleMethod.NO_CYCLE,
+                new Stop(0, Color.WHITE.deriveColor(0, 1, 1, 0.07)), new Stop(horizontal, Color.TRANSPARENT),
+                new Stop(1 - horizontal, Color.TRANSPARENT), new Stop(1, Color.BLACK.deriveColor(0, 1, 1, 0.3))));
+        g.fillRoundRect(left, top, w, h, arc, arc);
+        final var face = Math.max(0, arc - bevel);
+        g.setFill(new LinearGradient(left, top, left + w, top + h, false, CycleMethod.NO_CYCLE,
+                new Stop(0, base.interpolate(Color.WHITE, 0.06)), new Stop(1, base.interpolate(Color.BLACK, 0.18))));
+        g.fillRoundRect(left + bevel, top + bevel, w - 2 * bevel, h - 2 * bevel, face, face);
         g.setStroke(Color.BLACK);
         g.setLineWidth(0.8);
         g.strokeRoundRect(left, top, w, h, arc, arc);
-        g.setStroke(Color.WHITE.deriveColor(0, 1, 1, 0.06));
-        g.strokeRoundRect(left + 0.1 * scale, top + 0.1 * scale, w - 0.2 * scale, h - 0.2 * scale, arc * 0.7,
-                arc * 0.7);
     }
 
     /// Draws a metal can: shiny at the top left, darker at the bottom right, with a highlight along its rim.
@@ -1333,17 +1731,31 @@ public final class BoardView extends Region {
         g.strokeRoundRect(left + inset, top + inset, w - 2 * inset, h - 2 * inset, arc * 0.6, arc * 0.6);
     }
 
-    private void drawPad(final GraphicsContext g, final Component component, final Footprint.Pad pad) {
+    /// Draws a tinned pad, or a round solder joint with a small shadow at the end of a through-hole lead.
+    private void drawPad(final GraphicsContext g, final Component component, final Footprint.Pad pad,
+            final boolean joint) {
         final var x = px(component.x() + pad.x());
         final var y = py(component.y() + pad.y());
         final var size = 0.42 * scale();
         final var tin = color(this.leadColor);
         g.setFill(new RadialGradient(0, 0, x - size * 0.15, y - size * 0.2, size * 0.7, false, CycleMethod.NO_CYCLE,
                 new Stop(0, Color.WHITE), new Stop(0.45, tin), new Stop(1, tin.darker())));
-        g.fillRoundRect(x - size / 2, y - size / 2, size, size, size / 3, size / 3);
-        g.setStroke(tin.darker().darker());
-        g.setLineWidth(0.6);
-        g.strokeRoundRect(x - size / 2, y - size / 2, size, size, size / 3, size / 3);
+        if (joint) {
+            final var r = 0.27 * scale();
+            final var fill = g.getFill();
+            g.setFill(Color.BLACK.deriveColor(0, 1, 1, 0.35));
+            g.fillOval(x - r + 0.06 * scale(), y - r + 0.1 * scale(), 2 * r, 2 * r);
+            g.setFill(fill);
+            g.fillOval(x - r, y - r, 2 * r, 2 * r);
+            g.setStroke(tin.darker().darker());
+            g.setLineWidth(0.6);
+            g.strokeOval(x - r, y - r, 2 * r, 2 * r);
+        } else {
+            g.fillRoundRect(x - size / 2, y - size / 2, size, size, size / 3, size / 3);
+            g.setStroke(tin.darker().darker());
+            g.setLineWidth(0.6);
+            g.strokeRoundRect(x - size / 2, y - size / 2, size, size, size / 3, size / 3);
+        }
         if (!pad.output() && openInput(component.id(), pad.pin())) {
             g.setStroke(this.unknownColor.getValue());
             g.setLineWidth(Math.max(1.5, 0.08 * scale()));
@@ -1402,7 +1814,7 @@ public final class BoardView extends Region {
         }
         g.setTextBaseline(VPos.BOTTOM);
         g.setTextAlign(TextAlignment.LEFT);
-        g.setFont(Font.font("System", FontWeight.BOLD, 0.75 * scale()));
+        g.setFont(font(true, 0.75 * scale()));
         g.setFill(this.silkscreenColor.getValue());
         g.fillText(component.id().toUpperCase(Locale.ROOT), px(x), py(y));
     }
@@ -1414,8 +1826,29 @@ public final class BoardView extends Region {
         g.setTextAlign(alignment);
         // a picture in the palette is so small that its marking would be unreadable at scale
         final var points = this.glyph ? Math.max(MIN_GLYPH_FONT, size * scale()) : size * scale();
-        g.setFont(Font.font("System", bold ? FontWeight.BOLD : FontWeight.NORMAL, points));
+        g.setFont(font(bold, points));
         g.setFill(paint.getValue());
+        g.fillText(text, px(x), py(y));
+    }
+
+    /// Draws lettering lasered into a body: grey with a dark copy up and to the left, so that it looks engraved; light
+    /// and bolder where it is too small for that, at small zoom and in the palette.
+    private void etched(final GraphicsContext g, final String text, final double x, final double y,
+            final double size, final TextAlignment alignment) {
+        g.setTextBaseline(VPos.CENTER);
+        g.setTextAlign(alignment);
+        final var points = this.glyph ? Math.max(MIN_GLYPH_FONT, size * scale()) : size * scale();
+        if (this.glyph || points < MIN_ETCHED_FONT) {
+            g.setFont(font(true, points));
+            g.setFill(this.markingSmallColor.getValue());
+            g.fillText(text, px(x), py(y));
+            return;
+        }
+        g.setFont(font(false, points));
+        final var offset = Math.max(0.5, ETCH_OFFSET * scale());
+        g.setFill(Color.BLACK.deriveColor(0, 1, 1, 0.75));
+        g.fillText(text, px(x) - offset, py(y) - offset);
+        g.setFill(this.markingColor.getValue());
         g.fillText(text, px(x), py(y));
     }
 

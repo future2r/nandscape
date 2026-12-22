@@ -32,6 +32,7 @@ import javafx.scene.control.TreeCell;
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
 import javafx.scene.input.ClipboardContent;
+import javafx.scene.input.KeyCombination;
 import javafx.scene.input.TransferMode;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
@@ -86,6 +87,8 @@ public final class MainViewController {
     private Label statusLabel;
     @FXML
     private Label simulationLabel;
+    @FXML
+    private Button zoomButton;
     @FXML
     private StackPane board;
     @FXML
@@ -346,6 +349,21 @@ public final class MainViewController {
     }
 
     @FXML
+    private void handleZoomIn() {
+        this.boardView.zoomIn();
+    }
+
+    @FXML
+    private void handleZoomOut() {
+        this.boardView.zoomOut();
+    }
+
+    @FXML
+    private void handleActualSize() {
+        this.boardView.actualSize();
+    }
+
+    @FXML
     private void handleAnalyzerZoomIn() {
         this.analyzerView.zoomIn();
     }
@@ -448,6 +466,17 @@ public final class MainViewController {
         this.boardView = new BoardView(model);
         this.board.getChildren().add(this.boardView);
         this.simulationLabel.textProperty().bind(model.simulationStatusProperty());
+        this.zoomButton.textProperty().bind(this.boardView.zoomProperty()
+                .map(zoom -> Messages.format("status.zoom", Math.round(zoom.doubleValue() * 100))));
+        this.rootPane.sceneProperty().subscribe(scene -> {
+            if (scene != null) {
+                // further keys for the same commands: Ctrl+= without Shift on US keyboards, and the numeric keypad
+                scene.getAccelerators().put(KeyCombination.keyCombination("Shortcut+Equals"), this.boardView::zoomIn);
+                scene.getAccelerators().put(KeyCombination.keyCombination("Shortcut+Add"), this.boardView::zoomIn);
+                scene.getAccelerators().put(KeyCombination.keyCombination("Shortcut+Subtract"),
+                        this.boardView::zoomOut);
+            }
+        });
         model.runningProperty().subscribe(this.runButton::setSelected);
         this.speedChoice.getItems().setAll(BoardViewModel.SPEEDS);
         this.speedChoice.setConverter(new StringConverter<>() {

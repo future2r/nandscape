@@ -1,8 +1,10 @@
 /*
  * The colors of the application. The light scheme uses the colors of Modena, the default style of JavaFX.
- * The circuit board stays green in both schemes: it is the material, not the background.
+ * The circuit board stays green and the workbench around it grey in both schemes: they are the material, not the
+ * background.
  */
 .root {
+    -nandscape-workbench: #3b4247;
     -nandscape-pcb-board: #143a27;
     -nandscape-pcb-board-deep: #0d281b;
     -nandscape-pcb-silkscreen: #f1f0e8;
@@ -10,7 +12,8 @@
     -nandscape-signal-high: #f3c24e;
     -nandscape-signal-unknown: #ff5f52;
     -nandscape-chip-body: #1b1c1f;
-    -nandscape-chip-marking: #aeb4ba;
+    -nandscape-chip-marking: #9ba1a7;
+    -nandscape-chip-marking-small: #c8cdd2;
     -nandscape-chip-lead: #c3cad0;
     -nandscape-glass-box: #d4a94c;
     -nandscape-selection: #5ee7ff;
@@ -37,10 +40,11 @@
 }
 
 .board {
-    -fx-background-color: -nandscape-pcb-board;
+    -fx-background-color: -nandscape-workbench;
 }
 
 .board-view {
+    -workbench-color: -nandscape-workbench;
     -board-color: -nandscape-pcb-board;
     -silkscreen-color: -nandscape-pcb-silkscreen;
     -low-color: -nandscape-signal-low;
@@ -48,6 +52,7 @@
     -unknown-color: -nandscape-signal-unknown;
     -chip-color: -nandscape-chip-body;
     -marking-color: -nandscape-chip-marking;
+    -marking-small-color: -nandscape-chip-marking-small;
     -lead-color: -nandscape-chip-lead;
     -gold-color: -nandscape-glass-box;
     -glass-box-board-color: -nandscape-pcb-board-deep;
@@ -119,6 +124,21 @@
 .status-bar {
     -fx-padding: 4 10;
     -fx-border-color: -fx-box-border transparent transparent transparent;
+    -fx-alignment: center-left;
+    -fx-spacing: 8;
+}
+
+/* the zoom in the status bar: looks like a label, a click sets 100 % */
+.zoom-button {
+    -fx-background-color: transparent;
+    -fx-padding: 0 4;
+    -fx-min-width: 48;
+    -fx-alignment: center-right;
+    -fx-cursor: hand;
+}
+
+.zoom-button:hover {
+    -fx-background-color: -fx-shadow-highlight-color, -fx-outer-border, -fx-inner-border, -fx-body-color;
 }
 
 .properties {

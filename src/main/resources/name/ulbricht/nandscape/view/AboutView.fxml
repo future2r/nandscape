@@ -41,6 +41,10 @@
                     <Label fx:id="javaFxLabel" GridPane.rowIndex="1" GridPane.columnIndex="1" />
                     <Label text="%about.os" styleClass="about-key" GridPane.rowIndex="2" GridPane.columnIndex="0" />
                     <Label fx:id="osLabel" GridPane.rowIndex="2" GridPane.columnIndex="1" />
+                    <Label text="%about.font" styleClass="about-key" GridPane.rowIndex="3"
+                        GridPane.columnIndex="0" />
+                    <Label text="%about.fontLicense" wrapText="true" GridPane.rowIndex="3"
+                        GridPane.columnIndex="1" />
                 </GridPane>
             </VBox>
         </HBox>
