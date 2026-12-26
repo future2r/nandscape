@@ -20,6 +20,7 @@ question is open, ask instead of guessing.
 - Run `mvnw verify` before every commit and commit only if it passes; then check the diff for leftovers (debug output,
   commented-out code, missing tests).
 - Everything is in English: code, identifiers, Javadoc, documentation.
+- Documentation describes the current state briefly: no history, no user manual, nothing the code already says.
 - Doc comments are Markdown only (`///`, JEP 467), never `/** */`.
 - `var` wherever the type stays exactly the same (not with `null`, lambdas, array initializers, widening or boxing).
 - `final` on every local variable, parameter and catch parameter that is not reassigned; instance fields always with
