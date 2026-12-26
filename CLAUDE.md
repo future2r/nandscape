@@ -1,8 +1,7 @@
 # nandscape
 
-Editor and simulator for digital logic circuits, made for teaching, with Java 27 and JavaFX 27. The specification is
-`docs/plan.md` with the mockups in `docs/design/`. Implement one milestone per session; when the plan does not answer a
-question, ask instead of guessing and add the answer to the plan.
+Editor and simulator for digital logic circuits, made for teaching, with Java 27 and JavaFX 27. When a design
+question is open, ask instead of guessing.
 
 ## Build
 
@@ -31,7 +30,7 @@ question, ask instead of guessing and add the answer to the plan.
 
 ## Project specifics
 
-- Only `view` and the root package may use JavaFX. The package layout is in `docs/plan.md` under "Architecture".
+- Only `view` and the root package may use JavaFX. `sim`, `model` and `settings` depend on no other package.
 - MVVM: `MainViewModel` holds all state and commands and needs no running JavaFX; `MainViewController` only binds and
   forwards. The UI is built in FXML where possible, in Java only what is drawn or computed.
 - Colors are defined only in `MainView.css` (dark in the media query); the circuit board keeps its colors in both.

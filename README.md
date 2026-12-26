@@ -21,53 +21,12 @@ canvas looks like a circuit board, the components like chips on it.
   traffic light decoder, all built from gates; examples such as a counter with a display, a pedestrian traffic light,
   three versions of its controller that show where glitches come from and how an output register stops them, and a
   digit that a ROM draws row by row on a dot matrix. Library circuits become editable after "Copy into project".
-- **Editing:** drag and drop, wires with corners and junctions, undo/redo, clipboard, properties panel (with a grid of
-  dots and a word list in hex or binary for the content of a ROM), zoom and pan; projects are saved as `.nandscape`
-  files (XML).
 - English and German, light and dark appearance.
-
-## Installation
-
-Unpack the ZIP for your system from the releases and start `nandscape.exe` (Windows) or `bin/nandscape` (Linux). It
-brings its own Java runtime. The application is not signed, so Windows SmartScreen may ask once before running it.
-
-## Usage
-
-Drag components from the palette onto the board and drag from pin to pin to draw a wire (clicks on the way set corners;
-ending on a wire branches off it). F5 starts the simulation; click switches and buttons to operate them.
-
-| Key or mouse | Action |
-|---|---|
-| F5, F6 | Run or pause, step to the next clock edge |
-| Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+Shift+S | New, open, save, save as |
-| Ctrl+Z, Ctrl+Y, Ctrl+X, Ctrl+C, Ctrl+V, Delete, Ctrl+A | Undo, redo, cut, copy, paste, delete, select all |
-| Ctrl+Shift+N, Ctrl+0, Esc | New circuit, fit to window, cancel the wire |
-| Double-click, Ctrl+double-click or Ctrl+Enter on a chip | Open it as a glass box, in a tab of its own |
-| Ctrl+wheel, wheel, Shift+wheel | Zoom, scroll vertically, horizontally |
-| Middle button or Space+drag | Pan |
-| Ctrl+L | Show or hide the logic analyzer |
-| Analyzer: wheel, drag or Shift+wheel, click, Esc | Zoom, move in time, set the cursor, remove it |
-
-On macOS the menu shortcuts use Cmd instead of Ctrl.
 
 ## Requirements
 
-- JDK 27, with `JAVA_HOME` pointing to it, and an entry for it in `~/.m2/toolchains.xml` (Maven comes with the
-  wrapper):
-
-  ```xml
-  <toolchains>
-      <toolchain>
-          <type>jdk</type>
-          <provides>
-              <version>27</version>
-          </provides>
-          <configuration>
-              <jdkHome>/path/to/jdk-27</jdkHome>
-          </configuration>
-      </toolchain>
-  </toolchains>
-  ```
+JDK 27 as `JAVA_HOME` (Maven runs on it) and as a toolchain in `~/.m2/toolchains.xml` (compiling, tests, running and
+packaging use it).
 
 ## Build and run
 

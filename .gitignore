@@ -20,7 +20,3 @@ nbactions.xml
 .DS_Store
 Thumbs.db
 desktop.ini
-
-# Plan and mockups stay local; only the rendered screenshot is committed
-docs/*
-!docs/screenshot.png
