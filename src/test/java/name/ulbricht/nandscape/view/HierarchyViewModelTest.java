@@ -1,12 +1,10 @@
 package name.ulbricht.nandscape.view;
 
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 
-import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 import name.ulbricht.nandscape.io.ProjectReader;
 import name.ulbricht.nandscape.model.Endpoint;
@@ -17,27 +15,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// Tests the tabs, the tree and the breadcrumbs with the counter of `counter.nandscape`: the main circuit holds a
 /// counter `x1`, which holds the flip-flops `x1` and `x2`.
+@ExtendWith(EnglishLocale.class)
 class HierarchyViewModelTest {
 
     private static final Location MAIN = Location.main("main");
     private static final Location COUNTER = MAIN.child("x1", "counter");
     private static final Location SECOND_FLIP_FLOP = COUNTER.child("x2", "tff");
 
-    private static Locale defaultLocale;
-
     private final BoardViewModel board = new BoardViewModel(() -> 0L);
     private final HierarchyViewModel hierarchy = new HierarchyViewModel(this.board);
-
-    @BeforeAll
-    static void useEnglish() {
-        defaultLocale = Locale.getDefault();
-        Locale.setDefault(Locale.US);
-    }
-
-    @AfterAll
-    static void restoreLocale() {
-        Locale.setDefault(defaultLocale);
-    }
 
     HierarchyViewModelTest() throws Exception {
         try (var input = HierarchyViewModelTest.class.getResourceAsStream("counter.nandscape")) {

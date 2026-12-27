@@ -75,6 +75,85 @@ public final class Compiler {
     /// A primitive found while expanding the hierarchy.
     private record Found(String path, PrimitiveType type, Component component, List<String> inputs,
             List<String> outputs) {
+
+        Properties properties() {
+            return new Properties(this.path, this.component);
+        }
+    }
+
+    /// Reads the properties of the component at a path; an invalid value cannot be compiled.
+    private record Properties(String path, Component component) {
+
+        int integer(final String name, final int defaultValue, final int min, final int max) throws CompileException {
+            final var text = this.component.property(name);
+            if (text.isEmpty()) {
+                return defaultValue;
+            }
+            try {
+                final var value = Integer.parseInt(text.get().strip());
+                if (value >= min && value <= max) {
+                    return value;
+                }
+            } catch (NumberFormatException _) {
+                // reported below
+            }
+            throw invalid(name, text.get());
+        }
+
+        int delay() throws CompileException {
+            return integer(DELAY, 1, Primitive.MIN_DELAY, Primitive.MAX_DELAY);
+        }
+
+        int bits(final String name) throws CompileException {
+            return integer(name, DEFAULT_BITS, 1, MAX_BITS);
+        }
+
+        Logic logic(final String name) throws CompileException {
+            final var text = this.component.property(name).orElse("0").strip();
+            return switch (text) {
+                case "0" -> Logic.ZERO;
+                case "1" -> Logic.ONE;
+                default -> throw invalid(name, text);
+            };
+        }
+
+        double frequency() throws CompileException {
+            final var text = this.component.property(FREQUENCY);
+            if (text.isEmpty()) {
+                return DEFAULT_FREQUENCY;
+            }
+            try {
+                final var value = Double.parseDouble(text.get().strip());
+                if (value >= Primitive.MIN_FREQUENCY && value <= Primitive.MAX_FREQUENCY) {
+                    return value;
+                }
+            } catch (NumberFormatException _) {
+                // reported below
+            }
+            throw invalid(FREQUENCY, text.get());
+        }
+
+        int matrixColumns() throws CompileException {
+            final var size = this.component.property(SIZE).orElse(SMALL_MATRIX).strip();
+            return switch (size) {
+                case SMALL_MATRIX -> SMALL_MATRIX_COLUMNS;
+                case LARGE_MATRIX -> MAX_BITS;
+                default -> throw invalid(SIZE, size);
+            };
+        }
+
+        RomContent romContent() throws CompileException {
+            final var text = this.component.property(RomContent.PROPERTY).orElse("");
+            try {
+                return RomContent.parse(text);
+            } catch (IllegalArgumentException _) {
+                throw invalid(RomContent.PROPERTY, text);
+            }
+        }
+
+        private CompileException invalid(final String name, final String text) {
+            return new CompileException(Problem.INVALID_PROPERTY, this.path, name, text);
+        }
     }
 
     /// The state of one compilation.
@@ -88,89 +167,120 @@ public final class Compiler {
         private final List<Found> found = new ArrayList<>();
         private final Deque<String> stack = new ArrayDeque<>();
 
+        /// The driving pin of every net that has one, by the root of the net.
+        private final Map<Integer, String> drivers = new HashMap<>();
+        /// The name of every net, by the root of the net.
+        private final Map<Integer, String> names = new HashMap<>();
+        private final Netlist.Builder builder = Netlist.builder();
+
         Run(final Project project) {
             this.project = project;
         }
 
         Compilation compile(final Circuit main) throws CompileException {
             expand(main, main.id(), "");
+            findDrivers();
+            nameNets();
+            for (final var primitive : this.found) {
+                build(primitive);
+            }
+            final var pins = new HashMap<String, Net>();
+            for (final var pin : this.terminals.keySet()) {
+                pins.put(pin, net(pin));
+            }
+            final var probes = probes();
+            final var matrices = matrices();
+            return new Compilation(this.builder.build(), pins, openInputs(), probes, matrices);
+        }
 
-            // drivers
-            final Map<Integer, String> drivers = new HashMap<>();
+        private void findDrivers() throws CompileException {
             for (final var primitive : this.found) {
                 for (final var output : primitive.outputs()) {
-                    final var previous = drivers.putIfAbsent(root(output), output);
+                    final var previous = this.drivers.putIfAbsent(root(output), output);
                     if (previous != null) {
                         throw new CompileException(Problem.TWO_DRIVERS, previous, output);
                     }
                 }
             }
+        }
 
-            // net names: the driving pin, or else the first pin of the net
-            final Map<Integer, String> names = new HashMap<>(drivers);
+        /// Names every net after the driving pin, or else after its first pin.
+        private void nameNets() {
+            this.names.putAll(this.drivers);
             for (final var key : this.terminals.keySet()) {
-                names.putIfAbsent(root(key), key);
+                this.names.putIfAbsent(root(key), key);
             }
+        }
 
-            final var builder = Netlist.builder();
+        private String netName(final String pin) {
+            return this.names.get(root(pin));
+        }
+
+        private Net net(final String pin) {
+            return this.builder.net(netName(pin));
+        }
+
+        private List<Net> nets(final List<String> pins) {
+            return pins.stream().map(this::net).toList();
+        }
+
+        private List<Compilation.OpenInput> openInputs() {
             final var openInputs = new ArrayList<Compilation.OpenInput>();
             for (final var primitive : this.found) {
-                addPrimitive(builder, primitive, names);
                 for (final var input : primitive.inputs()) {
-                    if (!drivers.containsKey(root(input))) {
-                        openInputs.add(new Compilation.OpenInput(primitive.path(),
-                                input.substring(input.lastIndexOf('.') + 1)));
+                    if (!this.drivers.containsKey(root(input))) {
+                        openInputs.add(new Compilation.OpenInput(primitive.path(), pinName(input)));
                     }
                 }
             }
-            final var pins = new HashMap<String, Net>();
-            for (final var key : this.terminals.keySet()) {
-                pins.put(key, builder.net(names.get(root(key))));
-            }
+            return openInputs;
+        }
+
+        private List<Compilation.Probe> probes() throws CompileException {
             final var probes = new ArrayList<Compilation.Probe>();
             for (final var primitive : this.found) {
                 if (primitive.type() == PrimitiveType.PROBE) {
-                    final var input = primitive.inputs().getFirst();
+                    final var component = primitive.component();
                     probes.add(new Compilation.Probe(primitive.path(),
-                            primitive.component().property(NAME).orElse(primitive.component().id()),
-                            primitive.component().property(GROUP).orElse("").strip(),
-                            intProperty(primitive, BIT, 0, 0, MAX_BIT), builder.net(names.get(root(input)))));
+                            component.property(NAME).orElse(component.id()),
+                            component.property(GROUP).orElse("").strip(),
+                            primitive.properties().integer(BIT, 0, 0, MAX_BIT),
+                            net(primitive.inputs().getFirst())));
                 }
             }
+            return probes;
+        }
+
+        private List<Compilation.Matrix> matrices() {
             final var matrices = new ArrayList<Compilation.Matrix>();
             for (final var primitive : this.found) {
                 if (primitive.type() == PrimitiveType.DOT_MATRIX) {
                     final var rows = new ArrayList<Net>();
                     final var columns = new ArrayList<Net>();
                     for (final var input : primitive.inputs()) {
-                        final var pin = input.substring(input.lastIndexOf('.') + 1);
-                        (pin.startsWith("R") ? rows : columns).add(builder.net(names.get(root(input))));
+                        (pinName(input).startsWith("R") ? rows : columns).add(net(input));
                     }
                     matrices.add(new Compilation.Matrix(primitive.path(), rows, columns));
                 }
             }
-            return new Compilation(builder.build(), pins, openInputs, probes, matrices);
+            return matrices;
         }
 
-        private void addPrimitive(final Netlist.Builder builder, final Found primitive,
-                final Map<Integer, String> names) throws CompileException {
-            final var output = primitive.outputs().isEmpty() ? null : names.get(root(primitive.outputs().getFirst()));
+        /// Adds a primitive to the netlist.
+        private void build(final Found primitive) throws CompileException {
+            final var path = primitive.path();
+            final var properties = primitive.properties();
+            final var output = primitive.outputs().isEmpty() ? null : netName(primitive.outputs().getFirst());
             switch (primitive.type()) {
-                case NOT, AND, OR, NAND, NOR, XOR -> {
-                    final var inputs = new ArrayList<Net>();
-                    for (final var input : primitive.inputs()) {
-                        inputs.add(builder.net(names.get(root(input))));
-                    }
-                    builder.add(new Primitive.Gate(primitive.path(), GateType.valueOf(primitive.type().name()),
-                            inputs, builder.net(output),
-                            intProperty(primitive, DELAY, 1, Primitive.MIN_DELAY, Primitive.MAX_DELAY)));
-                }
-                case SWITCH -> builder.source(primitive.path(), output, logicProperty(primitive, INITIAL));
-                case CONSTANT -> builder.source(primitive.path(), output, logicProperty(primitive, VALUE));
-                case BUTTON -> builder.source(primitive.path(), output, Logic.ZERO);
-                case CLOCK -> builder.clock(primitive.path(), output, frequency(primitive));
-                case POWER_ON_RESET -> builder.pulse(primitive.path(), output, POWER_ON_TICKS);
-                case ROM -> addRom(builder, primitive, names);
+                case NOT, AND, OR, NAND, NOR, XOR -> this.builder.add(new Primitive.Gate(path,
+                        GateType.valueOf(primitive.type().name()), nets(primitive.inputs()),
+                        this.builder.net(output), properties.delay()));
+                case SWITCH -> this.builder.source(path, output, properties.logic(INITIAL));
+                case CONSTANT -> this.builder.source(path, output, properties.logic(VALUE));
+                case BUTTON -> this.builder.source(path, output, Logic.ZERO);
+                case CLOCK -> this.builder.clock(path, output, properties.frequency());
+                case POWER_ON_RESET -> this.builder.pulse(path, output, POWER_ON_TICKS);
+                case ROM -> buildRom(primitive);
                 case LED, SEVEN_SEGMENT, INPUT_PIN, OUTPUT_PIN, NOTE, PROBE, TRAFFIC_LIGHT, DOT_MATRIX -> {
                     // read only, or pass-through: nothing to simulate
                 }
@@ -178,25 +288,15 @@ public final class Compiler {
             }
         }
 
-        private void addRom(final Netlist.Builder builder, final Found primitive, final Map<Integer, String> names)
-                throws CompileException {
-            final var addresses = new ArrayList<Net>();
-            for (final var input : primitive.inputs()) {
-                addresses.add(builder.net(names.get(root(input))));
-            }
-            final var delay = intProperty(primitive, DELAY, 1, Primitive.MIN_DELAY, Primitive.MAX_DELAY);
-            final var text = primitive.component().property(RomContent.PROPERTY).orElse("");
-            final RomContent content;
-            try {
-                content = RomContent.parse(text);
-            } catch (IllegalArgumentException _) {
-                throw new CompileException(Problem.INVALID_PROPERTY, primitive.path(), RomContent.PROPERTY, text);
-            }
+        /// Adds one primitive for every data bit of a ROM.
+        private void buildRom(final Found primitive) throws CompileException {
+            final var addresses = nets(primitive.inputs());
+            final var delay = primitive.properties().delay();
             final var bits = primitive.outputs().size();
-            final var words = content.fit(addresses.size(), bits).words();
+            final var words = primitive.properties().romContent().fit(addresses.size(), bits).words();
             for (var bit = 0; bit < bits; bit++) {
                 final var pin = primitive.outputs().get(bit);
-                builder.add(new Primitive.Rom(pin, addresses, builder.net(names.get(root(pin))), delay, words, bit));
+                this.builder.add(new Primitive.Rom(pin, addresses, net(pin), delay, words, bit));
             }
         }
 
@@ -213,7 +313,7 @@ public final class Compiler {
                 final var path = prefix + component.id();
                 final var primitive = component.primitive();
                 if (primitive.isPresent()) {
-                    addPrimitive(component, primitive.get(), path);
+                    addFound(component, primitive.get(), path);
                 } else {
                     final var inner = resolve(component, path);
                     expand(inner, component.type(), path + "/");
@@ -231,14 +331,15 @@ public final class Compiler {
             this.stack.pop();
         }
 
-        private void addPrimitive(final Component component, final PrimitiveType type, final String path)
+        private void addFound(final Component component, final PrimitiveType type, final String path)
                 throws CompileException {
             final var inputs = new ArrayList<String>();
             for (final var pin : type.inputs(inputCount(component, type, path))) {
                 inputs.add(path + "." + pin);
                 index(path + "." + pin);
             }
-            final var outputs = type.outputs(type == PrimitiveType.ROM ? bits(component, DATA_BITS, path) : 0);
+            final var outputs = type.outputs(type == PrimitiveType.ROM
+                    ? new Properties(path, component).bits(DATA_BITS) : 0);
             for (final var pin : outputs) {
                 index(path + "." + pin);
             }
@@ -251,31 +352,17 @@ public final class Compiler {
 
         private int inputCount(final Component component, final PrimitiveType type, final String path)
                 throws CompileException {
-            if (type == PrimitiveType.TRAFFIC_LIGHT) {
-                return intProperty(new Found(path, type, component, List.of(), List.of()), LAMPS, 3, 2, 3);
-            }
-            if (type == PrimitiveType.ROM) {
-                return bits(component, ADDRESS_BITS, path);
-            }
-            if (type == PrimitiveType.DOT_MATRIX) {
-                final var size = component.property(SIZE).orElse(SMALL_MATRIX).strip();
-                return switch (size) {
-                    case SMALL_MATRIX -> SMALL_MATRIX_COLUMNS;
-                    case LARGE_MATRIX -> MAX_BITS;
-                    default -> throw new CompileException(Problem.INVALID_PROPERTY, path, SIZE, size);
-                };
-            }
-            if (!type.isGate() || type == PrimitiveType.NOT) {
-                return 1;
-            }
-            final var gate = GateType.valueOf(type.name());
-            return intProperty(new Found(path, type, component, List.of(), List.of()), INPUTS, 2,
-                    gate.minInputs(), gate.maxInputs());
-        }
-
-        private int bits(final Component component, final String name, final String path) throws CompileException {
-            return intProperty(new Found(path, PrimitiveType.ROM, component, List.of(), List.of()), name, DEFAULT_BITS,
-                    1, MAX_BITS);
+            final var properties = new Properties(path, component);
+            return switch (type) {
+                case AND, OR, NAND, NOR, XOR -> {
+                    final var gate = GateType.valueOf(type.name());
+                    yield properties.integer(INPUTS, 2, gate.minInputs(), gate.maxInputs());
+                }
+                case TRAFFIC_LIGHT -> properties.integer(LAMPS, 3, 2, 3);
+                case ROM -> properties.bits(ADDRESS_BITS);
+                case DOT_MATRIX -> properties.matrixColumns();
+                default -> 1;
+            };
         }
 
         private Circuit resolve(final Component component, final String path) throws CompileException {
@@ -288,12 +375,9 @@ public final class Compiler {
 
         private void checkPinNames(final Circuit circuit) throws CompileException {
             final var names = new HashSet<String>();
-            for (final var pin : circuit.inputPins()) {
-                if (!names.add(Circuit.pinName(pin))) {
-                    throw new CompileException(Problem.DUPLICATE_PIN, circuit.id(), Circuit.pinName(pin));
-                }
-            }
-            for (final var pin : circuit.outputPins()) {
+            final var pins = new ArrayList<>(circuit.inputPins());
+            pins.addAll(circuit.outputPins());
+            for (final var pin : pins) {
                 if (!names.add(Circuit.pinName(pin))) {
                     throw new CompileException(Problem.DUPLICATE_PIN, circuit.id(), Circuit.pinName(pin));
                 }
@@ -350,45 +434,8 @@ public final class Compiler {
         }
     }
 
-    private static int intProperty(final Found primitive, final String name, final int defaultValue, final int min,
-            final int max) throws CompileException {
-        final var text = primitive.component().property(name);
-        if (text.isEmpty()) {
-            return defaultValue;
-        }
-        try {
-            final var value = Integer.parseInt(text.get().strip());
-            if (value >= min && value <= max) {
-                return value;
-            }
-        } catch (NumberFormatException _) {
-            // reported below
-        }
-        throw new CompileException(Problem.INVALID_PROPERTY, primitive.path(), name, text.get());
-    }
-
-    private static Logic logicProperty(final Found primitive, final String name) throws CompileException {
-        final var text = primitive.component().property(name).orElse("0").strip();
-        return switch (text) {
-            case "0" -> Logic.ZERO;
-            case "1" -> Logic.ONE;
-            default -> throw new CompileException(Problem.INVALID_PROPERTY, primitive.path(), name, text);
-        };
-    }
-
-    private static double frequency(final Found primitive) throws CompileException {
-        final var text = primitive.component().property(FREQUENCY);
-        if (text.isEmpty()) {
-            return DEFAULT_FREQUENCY;
-        }
-        try {
-            final var value = Double.parseDouble(text.get().strip());
-            if (value >= Primitive.MIN_FREQUENCY && value <= Primitive.MAX_FREQUENCY) {
-                return value;
-            }
-        } catch (NumberFormatException _) {
-            // reported below
-        }
-        throw new CompileException(Problem.INVALID_PROPERTY, primitive.path(), FREQUENCY, text.get());
+    /// Returns the name of a pin without the path of its primitive.
+    private static String pinName(final String pin) {
+        return pin.substring(pin.lastIndexOf('.') + 1);
     }
 }

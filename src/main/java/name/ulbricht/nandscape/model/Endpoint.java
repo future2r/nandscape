@@ -21,6 +21,11 @@ public sealed interface Endpoint {
     /// @return `componentId.pinName` or the junction id
     String text();
 
+    /// Returns the part the end is connected to.
+    ///
+    /// @return the id of the component or junction
+    String owner();
+
     /// A pin of a component.
     ///
     /// @param component the id of the component
@@ -40,6 +45,11 @@ public sealed interface Endpoint {
         public String text() {
             return this.component + "." + this.pin;
         }
+
+        @Override
+        public String owner() {
+            return this.component;
+        }
     }
 
     /// A junction.
@@ -58,6 +68,11 @@ public sealed interface Endpoint {
 
         @Override
         public String text() {
+            return this.junction;
+        }
+
+        @Override
+        public String owner() {
             return this.junction;
         }
     }

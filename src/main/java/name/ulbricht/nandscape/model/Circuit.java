@@ -22,6 +22,17 @@ public record Circuit(String id, String name, List<Component> components, List<J
         wires = List.copyOf(wires);
     }
 
+    /// Returns a copy with other parts.
+    ///
+    /// @param newComponents the components
+    /// @param newJunctions  the junctions
+    /// @param newWires      the wires
+    /// @return the copy, with the same id and name
+    public Circuit withParts(final List<Component> newComponents, final List<Junction> newJunctions,
+            final List<Wire> newWires) {
+        return new Circuit(this.id, this.name, newComponents, newJunctions, newWires);
+    }
+
     /// Looks up a component.
     ///
     /// @param componentId the id of the component
@@ -62,7 +73,7 @@ public record Circuit(String id, String name, List<Component> components, List<J
     }
 
     private List<Component> pins(final PrimitiveType type) {
-        return this.components.stream().filter(c -> c.primitive().filter(type::equals).isPresent())
+        return this.components.stream().filter(c -> c.is(type))
                 .sorted(Comparator.comparingInt(Component::y).thenComparingInt(Component::x)).toList();
     }
 }

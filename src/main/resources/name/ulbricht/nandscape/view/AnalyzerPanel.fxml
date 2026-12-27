@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.ChoiceBox?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ScrollPane?>
+<?import javafx.scene.control.Separator?>
+<?import javafx.scene.control.ToggleButton?>
+<?import javafx.scene.control.Tooltip?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Region?>
+<?import javafx.scene.layout.VBox?>
+
+<VBox xmlns="http://javafx.com/javafx/27" xmlns:fx="http://javafx.com/fxml/1"
+    fx:controller="name.ulbricht.nandscape.view.AnalyzerPanelController"
+    fx:id="analyzerPanel" styleClass="analyzer-panel">
+    <HBox styleClass="analyzer-bar">
+        <Label text="%analyzer.title" styleClass="analyzer-title" />
+        <Button text="%analyzer.zoomIn" onAction="#handleZoomIn">
+            <tooltip>
+                <Tooltip text="%analyzer.zoomIn.tip" />
+            </tooltip>
+        </Button>
+        <Button text="%analyzer.zoomOut" onAction="#handleZoomOut">
+            <tooltip>
+                <Tooltip text="%analyzer.zoomOut.tip" />
+            </tooltip>
+        </Button>
+        <Button fx:id="analyzerFollowButton" text="%analyzer.follow" onAction="#handleFollow">
+            <tooltip>
+                <Tooltip text="%analyzer.follow.tip" />
+            </tooltip>
+        </Button>
+        <Separator orientation="VERTICAL" />
+        <Label text="%analyzer.trigger" />
+        <ChoiceBox fx:id="triggerProbeChoice" />
+        <Label text="%analyzer.triggerValue" />
+        <ChoiceBox fx:id="triggerValueChoice" />
+        <ToggleButton fx:id="armButton" text="%analyzer.arm" onAction="#handleArm" />
+        <Region HBox.hgrow="ALWAYS" />
+        <Label text="%analyzer.capacity" />
+        <ChoiceBox fx:id="capacityChoice">
+            <tooltip>
+                <Tooltip text="%analyzer.capacity.tip" />
+            </tooltip>
+        </ChoiceBox>
+    </HBox>
+    <ScrollPane fx:id="analyzerScroll" styleClass="analyzer-scroll" fitToWidth="true" fitToHeight="true"
+        hbarPolicy="NEVER" VBox.vgrow="ALWAYS" />
+</VBox>

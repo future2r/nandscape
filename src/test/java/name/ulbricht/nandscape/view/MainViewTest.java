@@ -36,11 +36,11 @@ import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 import javafx.stage.Stage;
 
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 import name.ulbricht.nandscape.NandscapeApp;
 import name.ulbricht.nandscape.io.ProjectReader;
@@ -59,6 +59,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// Operates the content of the main window. JavaFX runs on its headless platform (`test.jvm.options` in the
 /// POM), so the tests need no display and open no window.
+@ExtendWith(EnglishLocale.class)
 class MainViewTest {
 
     private static final int WIDTH = 1200;
@@ -68,22 +69,13 @@ class MainViewTest {
     /// How long the example of the screenshot runs in real time.
     private static final long RUN_NANOS = 300_000_000L;
 
-    private static Locale defaultLocale;
-
     @BeforeAll
     static void startToolkit() throws Exception {
-        defaultLocale = Locale.getDefault();
-        Locale.setDefault(Locale.US);
         final var started = new CompletableFuture<Void>();
         // closing a window must not end JavaFX for the tests that follow
         Platform.setImplicitExit(false);
         Platform.startup(() -> started.complete(null));
         started.get(30, TimeUnit.SECONDS);
-    }
-
-    @AfterAll
-    static void restoreLocale() {
-        Locale.setDefault(defaultLocale);
     }
 
     @BeforeEach
@@ -93,7 +85,7 @@ class MainViewTest {
 
     @Test
     void theInputsChoiceChangesTheGateAndMakesRoomBelowIt() throws Exception {
-        onFxThread(() -> {
+        runOnFxThread(() -> {
             final var window = new Window();
             final var board = window.viewModel.board();
             board.place("and", 10, 10);
@@ -105,39 +97,49 @@ class MainViewTest {
 
             // a gate right below makes room for a fourth input
             assertTrue(board.place("and", 10, 18).isPresent());
-            board.pressed(12, 12, false);
-            board.released(12, 12);
+            click(board, 12, 12);
             inputs.setValue("4");
             assertEquals("4", inputs.getValue());
+            assertEquals(20, board.editor().circuit().component("u2").orElseThrow().y());
+        });
+    }
 
-            // the delay takes digits only
+    @Test
+    void theDelayFieldTakesDigitsOnly() throws Exception {
+        runOnFxThread(() -> {
+            final var window = new Window();
+            window.viewModel.board().place("and", 10, 10);
             final TextField delay = window.control("delayField");
             delay.appendText("x");
             assertEquals("1", delay.getText());
             delay.appendText("5");
             assertEquals("15", delay.getText());
-            assertEquals(20, board.editor().circuit().component("u2").orElseThrow().y());
+        });
+    }
 
-            // in a library circuit nothing can be changed: the stored value is shown again
+    @Test
+    void theValuesInALibraryCircuitAreShownButCannotBeChanged() throws Exception {
+        runOnFxThread(() -> {
+            final var window = new Window();
+            final var board = window.viewModel.board();
+            final ChoiceBox<String> inputs = window.control("inputsChoice");
+            board.place("and", 10, 10);
+            inputs.setValue("4");
             assertTrue(board.place("lib:half-adder", 40, 0).isPresent());
             board.openSelection();
-            board.pressed(9.5, 2, false);
-            board.released(9.5, 2);
+            click(board, 9.5, 2);
             assertEquals("2", inputs.getValue());
             assertTrue(inputs.getParent().isDisabled());
             assertEquals("lib:half-adder", board.editor().circuit().id());
-            return null;
         });
     }
 
     @Test
     void showsTheHierarchyTabsAndBreadcrumbs() throws Exception {
-        onFxThread(() -> {
+        runOnFxThread(() -> {
             final var window = new Window();
             final var board = window.viewModel.board();
-            try (var input = MainViewTest.class.getResourceAsStream("counter.nandscape")) {
-                board.setProject(new ProjectReader().read(input));
-            }
+            openCounter(board);
             final TreeView<HierarchyViewModel.Node> tree = window.control("hierarchyTree");
             assertEquals("Counter demo", tree.getRoot().getValue().label());
             assertEquals(2, tree.getRoot().getChildren().getFirst().getChildren().size());
@@ -157,13 +159,12 @@ class MainViewTest {
             board.toggleGlassBox("x1");
             window.layout();
             window.scene.snapshot(null);
-            return null;
         });
     }
 
     @Test
     void everyPaletteItemCanBeDragged() throws Exception {
-        onFxThread(() -> {
+        runOnFxThread(() -> {
             final var window = new Window();
             final VBox palette = window.control("palette");
             var count = 0;
@@ -178,18 +179,16 @@ class MainViewTest {
                 }
             }
             assertEquals(37, count);
-            return null;
         });
     }
 
     @Test
     void theWordsOfAWideRomFitIntoThePropertiesPanel() throws Exception {
-        onFxThread(() -> {
+        runOnFxThread(() -> {
             final var window = new Window();
             final var board = window.viewModel.board();
             assertTrue(board.place("rom", 10, 10).isPresent());
-            board.pressed(12, 12, false);
-            board.released(12, 12);
+            click(board, 12, 12);
             window.<ChoiceBox<String>>control("dataBitsChoice").setValue("8");
             window.<ToggleButton>control("romBinaryButton").fire();
             window.layout();
@@ -205,22 +204,20 @@ class MainViewTest {
                 final var bounds = field.localToScene(field.getLayoutBounds());
                 assertTrue(bounds.getMaxX() <= right + 0.5, () -> bounds + " beyond " + right);
             }
-            return null;
         });
     }
 
     @Test
     void showsTheReadyStatus() throws Exception {
-        onFxThread(() -> {
+        runOnFxThread(() -> {
             final var window = new Window();
             assertEquals("Ready", window.<Label>control("statusLabel").getText());
-            return null;
         });
     }
 
     @Test
     void workbenchIsGreyInBothColorSchemes() throws Exception {
-        onFxThread(() -> {
+        runOnFxThread(() -> {
             final var window = new Window();
             final var board = window.<Pane>control("board");
             final var grey = Color.web("#3b4247");
@@ -229,30 +226,28 @@ class MainViewTest {
             window.viewModel.appearanceProperty().set(Appearance.DARK);
             window.layout();
             assertEquals(grey, board.getBackground().getFills().getFirst().getFill());
-            return null;
         });
     }
 
     @Test
     void boardShowsTheCircuitOfTheViewModel() throws Exception {
-        onFxThread(() -> {
+        runOnFxThread(() -> {
             final var window = new Window();
             drawLatch(window.viewModel.board());
             window.layout();
-            final var boardView = window.loader.<MainViewController>getController().getBoardView();
+            final var boardView = window.boardView();
             assertTrue(boardView.getWidth() > 0);
             boardView.fit();
             assertTrue(boardView.getZoom() > 1, "zoom " + boardView.getZoom());
             assertEquals(8, window.viewModel.board().editor().circuit().components().size());
-            return null;
         });
     }
 
     @Test
     void zoomStepsAndActualSizeShowInTheStatusBar() throws Exception {
-        onFxThread(() -> {
+        runOnFxThread(() -> {
             final var window = new Window();
-            final var boardView = window.loader.<MainViewController>getController().getBoardView();
+            final var boardView = window.boardView();
             final var zoom = window.<Button>control("zoomButton");
             // the empty board is fitted into the window first
             assertTrue(boardView.getZoom() > 1, "zoom " + boardView.getZoom());
@@ -274,15 +269,14 @@ class MainViewTest {
                 boardView.zoomIn();
             }
             assertEquals("600 %", zoom.getText());
-            return null;
         });
     }
 
     @Test
     void scrollBarsMoveTheBoardOnlyWhenItDoesNotFit() throws Exception {
-        onFxThread(() -> {
+        runOnFxThread(() -> {
             final var window = new Window();
-            final var boardView = window.loader.<MainViewController>getController().getBoardView();
+            final var boardView = window.boardView();
             final var bars = boardView.getChildrenUnmodifiable().stream()
                     .filter(ScrollBar.class::isInstance).map(ScrollBar.class::cast).toList();
             assertEquals(2, bars.size());
@@ -299,13 +293,12 @@ class MainViewTest {
             assertEquals(target, horizontal.getValue(), 0.5);
             boardView.fit();
             assertTrue(horizontal.isDisabled());
-            return null;
         });
     }
 
     @Test
     void appearanceMenuSetsTheColorScheme() throws Exception {
-        onFxThread(() -> {
+        runOnFxThread(() -> {
             final var window = new Window();
             assertTrue(window.<RadioMenuItem>control("systemMenuItem").isSelected());
 
@@ -316,7 +309,6 @@ class MainViewTest {
 
             window.<RadioMenuItem>control("lightMenuItem").fire();
             assertEquals(ColorScheme.LIGHT, window.scene.getPreferences().getColorScheme());
-            return null;
         });
     }
 
@@ -333,11 +325,10 @@ class MainViewTest {
             return started;
         });
         // the window is recorded once all events of the change have arrived
-        onFxThread(() -> null);
-        onFxThread(() -> {
+        runOnFxThread(() -> { });
+        runOnFxThread(() -> {
             app.stop();
             stage.close();
-            return null;
         });
 
         final var window = new SettingsStore().load().window().orElseThrow();
@@ -349,7 +340,7 @@ class MainViewTest {
 
     @Test
     void aboutDialogFollowsTheColorSchemeOfTheWindowAndCloses() throws Exception {
-        onFxThread(() -> {
+        runOnFxThread(() -> {
             final var app = new Stage();
             final var window = new Window();
             app.setScene(window.scene);
@@ -365,7 +356,6 @@ class MainViewTest {
             assertEquals("nandscape", name.getText());
             close.fire();
             assertFalse(dialog.isShowing());
-            return null;
         });
     }
 
@@ -377,12 +367,10 @@ class MainViewTest {
         final var image = onFxThread(() -> {
             final var window = new Window();
             final var board = window.viewModel.board();
-            try (var input = MainViewTest.class.getResourceAsStream("counter.nandscape")) {
-                board.setProject(new ProjectReader().read(input));
-            }
+            openCounter(board);
             board.toggleGlassBox("x1");
             window.layout();
-            window.loader.<MainViewController>getController().getBoardView().fit();
+            window.boardView().fit();
             return window.scene.snapshot(null);
         });
         write(image, Path.of(System.getProperty("screenshot.glassbox")));
@@ -402,7 +390,7 @@ class MainViewTest {
                 board.place(Component.LIBRARY_PREFIX + id, 0, 0);
                 board.openSelection();
                 window.layout();
-                window.loader.<MainViewController>getController().getBoardView().fit();
+                window.boardView().fit();
                 return window.scene.snapshot(null);
             });
             write(image, folder.resolve(id + ".png"));
@@ -425,7 +413,7 @@ class MainViewTest {
                     board.step();
                 }
                 window.layout();
-                window.loader.<MainViewController>getController().getBoardView().fit();
+                window.boardView().fit();
                 return window.scene.snapshot(null);
             });
             write(image, folder.resolve(id + ".png"));
@@ -487,14 +475,13 @@ class MainViewTest {
             final var board = window.viewModel.board();
             board.analyzer().visibleProperty().set(true);
             final var rom = board.editor().circuit().component("rom1").orElseThrow();
-            board.pressed(rom.x() + 4, rom.y() + 2, false);
-            board.released(rom.x() + 4, rom.y() + 2);
+            click(board, rom.x() + 4, rom.y() + 2);
             board.properties().rom().baseProperty().set(8 * digit(board));
             for (var zoom = 0; zoom < ANALYZER_ZOOM; zoom++) {
                 board.analyzer().zoomIn(WIDTH, WIDTH);
             }
             window.layout();
-            window.loader.<MainViewController>getController().getBoardView().fit();
+            window.boardView().fit();
             // a short run in real time, shorter than a period of the digit clock: every frame covers a whole row
             // scan, so the afterglow shows every row, also right after the pause
             board.toggleRunning();
@@ -534,20 +521,34 @@ class MainViewTest {
             {16, 2, 18, 6, 8, 6, 8, 13, 10, 13}, {16, 12, 19, 8, 7, 8, 7, 3, 10, 3},
             {5, 20, 10, 20}};
         for (final var wire : wires) {
-            board.pressed(wire[0], wire[1], false);
-            board.released(wire[0], wire[1]);
+            click(board, wire[0], wire[1]);
             for (var index = 2; index < wire.length; index += 2) {
-                board.pressed(wire[index], wire[index + 1], false);
-                board.released(wire[index], wire[index + 1]);
+                click(board, wire[index], wire[index + 1]);
             }
         }
         board.toggleRunning();
-        board.pressed(1, 11, false);
-        board.released(1, 11);
+        click(board, 1, 11);
         board.frame();
         board.toggleRunning();
-        board.pressed(13, 22, false);
-        board.released(13, 22);
+        click(board, 13, 22);
+    }
+
+    private static void openCounter(final BoardViewModel board) throws Exception {
+        try (var input = MainViewTest.class.getResourceAsStream("counter.nandscape")) {
+            board.setProject(new ProjectReader().read(input));
+        }
+    }
+
+    private static void click(final BoardViewModel board, final double x, final double y) {
+        board.pressed(x, y, false);
+        board.released(x, y);
+    }
+
+    private static void runOnFxThread(final Action action) throws Exception {
+        onFxThread(() -> {
+            action.run();
+            return null;
+        });
     }
 
     private static <T> T onFxThread(final Callable<T> action) throws Exception {
@@ -575,6 +576,12 @@ class MainViewTest {
         ImageIO.write(buffered, "png", file.toFile());
     }
 
+    @FunctionalInterface
+    private interface Action {
+
+        void run() throws Exception;
+    }
+
     /// The content of the main window in a scene of its own.
     private static final class Window {
 
@@ -590,14 +597,20 @@ class MainViewTest {
             layout();
         }
 
+        BoardView boardView() {
+            return this.loader.<MainViewController>getController().getBoardView();
+        }
+
         void layout() {
             this.scene.getRoot().applyCss();
             this.scene.getRoot().layout();
         }
 
+        /// Finds a control by its id, also in the panels that have FXML files of their own.
         @SuppressWarnings("unchecked")
         <T> T control(final String id) {
-            return (T) this.loader.getNamespace().get(id);
+            final var own = this.loader.getNamespace().get(id);
+            return (T) (own != null ? own : this.scene.getRoot().lookup("#" + id));
         }
     }
 }

@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.scene.control.CheckBox?>
+<?import javafx.scene.control.ChoiceBox?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ScrollPane?>
+<?import javafx.scene.control.TextField?>
+<?import javafx.scene.control.ToggleButton?>
+<?import javafx.scene.control.ToggleGroup?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.VBox?>
+
+<ScrollPane xmlns="http://javafx.com/javafx/27" xmlns:fx="http://javafx.com/fxml/1"
+    fx:controller="name.ulbricht.nandscape.view.PropertiesPanelController"
+    fitToWidth="true" styleClass="properties-scroll" prefWidth="240">
+    <VBox styleClass="properties">
+        <Label fx:id="propertiesHeading" styleClass="properties-heading" wrapText="true" />
+        <Label fx:id="propertiesDetails" wrapText="true" />
+        <VBox fx:id="inputsRow" styleClass="property-row">
+            <Label text="%properties.inputs" />
+            <ChoiceBox fx:id="inputsChoice" />
+        </VBox>
+        <VBox fx:id="delayRow" styleClass="property-row">
+            <Label text="%properties.delay" />
+            <TextField fx:id="delayField" />
+        </VBox>
+        <VBox fx:id="initialRow" styleClass="property-row">
+            <CheckBox fx:id="initialCheck" text="%properties.initial" />
+        </VBox>
+        <VBox fx:id="frequencyRow" styleClass="property-row">
+            <Label text="%properties.frequency" />
+            <TextField fx:id="frequencyField" />
+        </VBox>
+        <VBox fx:id="valueRow" styleClass="property-row">
+            <CheckBox fx:id="valueCheck" text="%properties.value" />
+        </VBox>
+        <VBox fx:id="colorRow" styleClass="property-row">
+            <Label text="%properties.color" />
+            <ChoiceBox fx:id="colorChoice" maxWidth="Infinity" />
+        </VBox>
+        <VBox fx:id="nameRow" styleClass="property-row">
+            <Label text="%properties.name" />
+            <TextField fx:id="nameField" />
+        </VBox>
+        <VBox fx:id="lampsRow" styleClass="property-row">
+            <Label text="%properties.lamps" />
+            <TextField fx:id="lampsField" />
+        </VBox>
+        <VBox fx:id="groupRow" styleClass="property-row">
+            <Label text="%properties.group" />
+            <TextField fx:id="groupField" />
+        </VBox>
+        <VBox fx:id="bitRow" styleClass="property-row">
+            <Label text="%properties.bit" />
+            <TextField fx:id="bitField" />
+        </VBox>
+        <VBox fx:id="textRow" styleClass="property-row">
+            <Label text="%properties.text" />
+            <TextField fx:id="textField" />
+        </VBox>
+        <VBox fx:id="sizeRow" styleClass="property-row">
+            <Label text="%properties.size" />
+            <ChoiceBox fx:id="sizeChoice" maxWidth="Infinity" />
+        </VBox>
+        <VBox fx:id="addressBitsRow" styleClass="property-row">
+            <Label text="%properties.addressBits" />
+            <ChoiceBox fx:id="addressBitsChoice" />
+        </VBox>
+        <VBox fx:id="dataBitsRow" styleClass="property-row">
+            <Label text="%properties.dataBits" />
+            <ChoiceBox fx:id="dataBitsChoice" />
+        </VBox>
+        <VBox fx:id="contentRow" styleClass="property-row">
+            <Label text="%properties.content" />
+            <ChoiceBox fx:id="romViewChoice" maxWidth="Infinity" />
+            <HBox fx:id="romBaseBox" styleClass="rom-base">
+                <Label text="%properties.content.base" />
+                <ChoiceBox fx:id="romBaseChoice" />
+            </HBox>
+            <VBox fx:id="romContentPane" />
+            <HBox styleClass="rom-format">
+                <fx:define>
+                    <ToggleGroup fx:id="romFormatGroup" />
+                </fx:define>
+                <ToggleButton fx:id="romHexButton" text="%properties.content.hex"
+                    toggleGroup="$romFormatGroup" />
+                <ToggleButton fx:id="romBinaryButton" text="%properties.content.binary"
+                    toggleGroup="$romFormatGroup" />
+            </HBox>
+            <Label text="%properties.content.hint" wrapText="true" styleClass="property-hint" />
+        </VBox>
+    </VBox>
+</ScrollPane>

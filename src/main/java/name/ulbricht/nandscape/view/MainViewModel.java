@@ -174,8 +174,6 @@ public final class MainViewModel {
         this.clipboard = newClipboard;
     }
 
-    // ---- files ----
-
     // ---- circuits ----
 
     /// Asks for a name, adds an empty circuit with it and opens it in a tab.
@@ -199,14 +197,13 @@ public final class MainViewModel {
         this.board.openSelection();
     }
 
+    // ---- files ----
+
     /// Starts an empty project (Ctrl+N), after asking whether to save the changes.
     public void newProject() {
         if (confirmClose()) {
             this.board.setProject(BoardViewModel.emptyProject());
-            this.file = Optional.empty();
-            this.savedProject = this.board.project();
-            this.checkedProject = null;
-            updateTitle();
+            markSaved(Optional.empty());
         }
     }
 
@@ -216,10 +213,7 @@ public final class MainViewModel {
     public void openExample(final String id) {
         if (confirmClose()) {
             this.board.setProject(Examples.load(id, Messages.format("example." + id)));
-            this.file = Optional.empty();
-            this.savedProject = this.board.project();
-            this.checkedProject = null;
-            updateTitle();
+            markSaved(Optional.empty());
         }
     }
 
@@ -339,11 +333,8 @@ public final class MainViewModel {
     private void load(final Path path) {
         try (var input = Files.newInputStream(path)) {
             this.board.setProject(new ProjectReader().read(input));
-            this.file = Optional.of(path);
-            this.savedProject = this.board.project();
-            this.checkedProject = null;
             remember(path);
-            updateTitle();
+            markSaved(Optional.of(path));
         } catch (final FormatException e) {
             this.dialogs.showError(Messages.format("file.formatError", path.getFileName(), e.line(),
                     Messages.format("format." + e.problem().name(), e.arguments().toArray())));
@@ -354,19 +345,23 @@ public final class MainViewModel {
     }
 
     private boolean write(final Path path) {
-        final var project = this.board.project();
         try {
-            writeSafely(project, path);
+            writeSafely(this.board.project(), path);
         } catch (final IOException e) {
             this.dialogs.showError(Messages.format("file.writeError", path.getFileName(), e.getMessage()));
             return false;
         }
-        this.file = Optional.of(path);
-        this.savedProject = project;
-        this.checkedProject = null;
         remember(path);
-        updateTitle();
+        markSaved(Optional.of(path));
         return true;
+    }
+
+    /// Takes the project of the board as unchanged from now on.
+    private void markSaved(final Optional<Path> savedFile) {
+        this.file = savedFile;
+        this.savedProject = this.board.project();
+        this.checkedProject = null;
+        updateTitle();
     }
 
     /// Writes into a new file next to the target first and then puts it in the target's place, so that a failed

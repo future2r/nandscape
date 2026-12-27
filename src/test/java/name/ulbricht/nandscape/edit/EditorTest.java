@@ -71,8 +71,8 @@ class EditorTest {
 
     @Test
     void fixedCornersAreKept() {
-        final var route = Editor.route(new Point(0, 0), List.of(new Point(5, 8), new Point(9, 8)),
-                new Point(12, 3), true, true);
+        final var route = WireRoute.between(new Point(0, 0), WireRoute.End.PAD,
+                List.of(new Point(5, 8), new Point(9, 8)), new Point(12, 3), WireRoute.End.PAD);
         assertEquals(List.of(new Point(0, 0), new Point(5, 0), new Point(5, 8), new Point(9, 8), new Point(9, 3),
                 new Point(12, 3)), route);
     }
@@ -130,12 +130,7 @@ class EditorTest {
 
     @Test
     void deletingAComponentRemovesItsWiresAndLonelyJunctions() {
-        final var editor = empty();
-        editor.place("switch", 0, 0);
-        editor.place("led", 20, 0);
-        editor.place("led", 20, 6);
-        editor.connect(pin("sw1.Y"), List.of(), pin("d1.A"));
-        editor.connectToWire(pin("d2.A"), List.of(), editor.circuit().wires().getFirst(), 10, 1);
+        final var editor = switchWithTwoLeds();
 
         editor.delete(Set.of("sw1"), Set.of());
         assertEquals(2, editor.circuit().wires().size());
@@ -173,17 +168,26 @@ class EditorTest {
     }
 
     @Test
-    void aRomGetsPinsFromItsBitsAndCutsItsContentWhenItShrinks() {
+    void romsAndMatricesGetPinsFromTheirProperties() {
         final var editor = empty();
         assertEquals(Optional.of("rom1"), editor.place("rom", 0, 0));
         assertEquals(Optional.of("ds1"), editor.place("dot-matrix", 20, 0));
-        final var rom = editor.footprint(editor.circuit().component("rom1").orElseThrow());
+        final var rom = editor.footprint(component(editor, "rom1"));
         assertEquals(List.of("A0", "A1", "A2", "A3", "D0", "D1", "D2", "D3"),
                 rom.pads().stream().map(Footprint.Pad::pin).toList());
-        final var matrix = editor.footprint(editor.circuit().component("ds1").orElseThrow());
+        final var matrix = editor.footprint(component(editor, "ds1"));
         assertEquals(12, matrix.pads().size());
         assertEquals(new Footprint.Pad("C0", 0, 8, false), matrix.pad("C0").orElseThrow());
 
+        assertEquals(Outcome.DONE, editor.setProperty("ds1", "size", "8x8"));
+        assertEquals(16, editor.footprint(component(editor, "ds1")).pads().size());
+        assertEquals(Outcome.INVALID, editor.setProperty("ds1", "size", "6x6"));
+    }
+
+    @Test
+    void romContentIsNormalizedAndCutWhenTheRomShrinks() {
+        final var editor = empty();
+        editor.place("rom", 0, 0);
         assertEquals(Outcome.DONE, editor.setProperty("rom1", "data-bits", "8"));
         assertEquals(Outcome.DONE, editor.setProperty("rom1", "content", "0f 1 0 E0"));
         assertEquals("0F 01 00 E0", content(editor));
@@ -192,17 +196,13 @@ class EditorTest {
         assertEquals("03 01", content(editor));
         assertEquals(Outcome.DONE, editor.setProperty("rom1", "address-bits", "1"));
         assertEquals(Outcome.DONE, editor.setProperty("rom1", "content", "00"));
-        assertTrue(editor.circuit().component("rom1").orElseThrow().property("content").isEmpty());
-        assertEquals(Outcome.DONE, editor.setProperty("ds1", "size", "8x8"));
-        assertEquals(16, editor.footprint(editor.circuit().component("ds1").orElseThrow()).pads().size());
-        assertEquals(Outcome.INVALID, editor.setProperty("ds1", "size", "6x6"));
+        assertTrue(component(editor, "rom1").property("content").isEmpty());
     }
 
     @Test
     void invalidRomContentSurvivesOtherChanges() {
         final var rom = new Component("rom1", "rom", 0, 0, Map.of("content", "0E 1G"));
-        final var editor = new Editor(new Project("main", List.of(new Circuit("main", "Main", List.of(rom),
-                List.of(), List.of()))), "main", CircuitLibrary.EMPTY);
+        final var editor = editorOf(rom);
         assertEquals(Outcome.DONE, editor.setProperty("rom1", "delay", "5"));
         assertEquals("0E 1G", content(editor));
     }
@@ -211,14 +211,17 @@ class EditorTest {
     void romContentIsNotCutByInvalidBits() {
         final var words = "01 02 03 04 05 06 07 08 09 0A 0B 0C 0D 0E 0F 10 11 FF";
         final var rom = new Component("rom1", "rom", 0, 0, Map.of("address-bits", "seven", "content", words));
-        final var editor = new Editor(new Project("main", List.of(new Circuit("main", "Main", List.of(rom),
-                List.of(), List.of()))), "main", CircuitLibrary.EMPTY);
+        final var editor = editorOf(rom);
         assertEquals(Outcome.DONE, editor.setProperty("rom1", "delay", "5"));
         assertEquals(words, content(editor));
     }
 
+    private static Component component(final Editor editor, final String id) {
+        return editor.circuit().component(id).orElseThrow();
+    }
+
     private static String content(final Editor editor) {
-        return editor.circuit().component("rom1").orElseThrow().property("content").orElse("");
+        return component(editor, "rom1").property("content").orElse("");
     }
 
     @Test
@@ -230,16 +233,25 @@ class EditorTest {
         editor.connect(pin("u1.Y"), List.of(), pin("d1.A"));
 
         assertEquals(Outcome.DONE, editor.setProperty("u1", "delay", " 12 "));
-        assertEquals(Optional.of("12"), editor.circuit().component("u1").orElseThrow().property("delay"));
+        assertEquals(Optional.of("12"), component(editor, "u1").property("delay"));
         assertEquals(Outcome.DONE, editor.setProperty("u1", "delay", "1"));
-        assertTrue(editor.circuit().component("u1").orElseThrow().properties().isEmpty());
+        assertTrue(component(editor, "u1").properties().isEmpty());
         assertEquals(Outcome.INVALID, editor.setProperty("u1", "delay", "0"));
         assertEquals(Outcome.INVALID, editor.setProperty("u1", "initial", "1"));
         assertEquals(Outcome.INVALID, editor.setProperty("nothing", "delay", "3"));
+    }
+
+    @Test
+    void anInputThatDisappearsTakesItsWireWithIt() {
+        final var editor = empty();
+        editor.place("nand", 0, 0);
+        editor.place("switch", 0, 8);
+        editor.place("led", 20, 4);
+        editor.connect(pin("u1.Y"), List.of(), pin("d1.A"));
 
         // three inputs make the gate 6 rows high, which still leaves room above the switch
         assertEquals(Outcome.DONE, editor.setProperty("u1", "inputs", "3"));
-        assertEquals(8, editor.circuit().component("sw1").orElseThrow().y());
+        assertEquals(8, component(editor, "sw1").y());
         editor.connect(pin("sw1.Y"), List.of(), pin("u1.C"));
         assertEquals(2, editor.circuit().wires().size());
         // back to two inputs: the wire to C goes
@@ -269,17 +281,12 @@ class EditorTest {
 
         // shrinking moves nothing back
         assertEquals(Outcome.DONE, editor.setProperty("u1", "inputs", "2"));
-        assertEquals(10, editor.circuit().component("sw1").orElseThrow().y());
+        assertEquals(10, component(editor, "sw1").y());
     }
 
     @Test
     void copiesArePastedWithNewIds() {
-        final var editor = empty();
-        editor.place("switch", 0, 0);
-        editor.place("led", 20, 0);
-        editor.place("led", 20, 6);
-        editor.connect(pin("sw1.Y"), List.of(), pin("d1.A"));
-        editor.connectToWire(pin("d2.A"), List.of(), editor.circuit().wires().getFirst(), 10, 1);
+        final var editor = switchWithTwoLeds();
 
         final var fragment = editor.copy(Set.of("sw1", "d1", "d2", "j1"), Set.of());
         assertEquals(3, fragment.components().size());
@@ -426,8 +433,23 @@ class EditorTest {
     }
 
     private static Editor empty() {
-        return new Editor(new Project("main", List.of(new Circuit("main", "Main", List.of(), List.of(),
+        return editorOf();
+    }
+
+    private static Editor editorOf(final Component... components) {
+        return new Editor(new Project("main", List.of(new Circuit("main", "Main", List.of(components), List.of(),
                 List.of()))), "main", CircuitLibrary.EMPTY);
+    }
+
+    /// Returns a switch that drives two LEDs, with a junction at (10, 1).
+    private static Editor switchWithTwoLeds() {
+        final var editor = empty();
+        editor.place("switch", 0, 0);
+        editor.place("led", 20, 0);
+        editor.place("led", 20, 6);
+        editor.connect(pin("sw1.Y"), List.of(), pin("d1.A"));
+        editor.connectToWire(pin("d2.A"), List.of(), editor.circuit().wires().getFirst(), 10, 1);
+        return editor;
     }
 
     private static Endpoint pin(final String text) {

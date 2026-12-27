@@ -22,4 +22,13 @@ public record Wire(Endpoint from, Endpoint to, List<Point> points) {
     public static Wire of(final String from, final String to) {
         return new Wire(Endpoint.parse(from), Endpoint.parse(to), List.of());
     }
+
+    /// Returns a copy with the corners at another place; the ends stay connected to the same parts.
+    ///
+    /// @param dx the columns to move
+    /// @param dy the rows to move
+    /// @return the copy
+    public Wire withCornersMovedBy(final int dx, final int dy) {
+        return new Wire(this.from, this.to, this.points.stream().map(point -> point.movedBy(dx, dy)).toList());
+    }
 }

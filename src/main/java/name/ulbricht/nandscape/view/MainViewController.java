@@ -4,16 +4,13 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Function;
 
 import javafx.application.ColorScheme;
 import javafx.application.Platform;
-import javafx.beans.binding.Bindings;
 import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
-import javafx.scene.control.CheckBox;
 import javafx.scene.control.CheckMenuItem;
 import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.Hyperlink;
@@ -21,11 +18,8 @@ import javafx.scene.control.Label;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.RadioMenuItem;
-import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
-import javafx.scene.control.TextField;
-import javafx.scene.control.TextFormatter;
 import javafx.scene.control.TitledPane;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.TreeCell;
@@ -39,22 +33,15 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Pane;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
-import javafx.util.StringConverter;
 
 import name.ulbricht.nandscape.Messages;
-import name.ulbricht.nandscape.edit.Property;
 import name.ulbricht.nandscape.settings.Appearance;
 import name.ulbricht.nandscape.settings.Settings;
 import name.ulbricht.nandscape.settings.WindowState;
-import name.ulbricht.nandscape.sim.Logic;
 import name.ulbricht.nandscape.sim.Simulation;
 
 /// Connects the controls of the main window with the [MainViewModel]: it only binds and forwards.
 public final class MainViewController {
-
-    /// The numbers of inputs a gate can have.
-    private static final List<String> INPUT_COUNTS = List.of("2", "3", "4");
-    private static final List<String> BIT_COUNTS = List.of("1", "2", "3", "4", "5", "6", "7", "8");
 
     @FXML
     private BorderPane rootPane;
@@ -65,20 +52,9 @@ public final class MainViewController {
     @FXML
     private CheckMenuItem analyzerMenuItem;
     @FXML
-    private VBox analyzerPanel;
+    private AnalyzerPanelController analyzerPanelController;
     @FXML
-    private ScrollPane analyzerScroll;
-    @FXML
-    private Button analyzerFollowButton;
-    @FXML
-    private ChoiceBox<String> triggerProbeChoice;
-    @FXML
-    private ChoiceBox<Logic> triggerValueChoice;
-    @FXML
-    private ToggleButton armButton;
-    @FXML
-    private ChoiceBox<Integer> capacityChoice;
-    private AnalyzerView analyzerView;
+    private PropertiesPanelController propertiesPanelController;
     @FXML
     private RadioMenuItem lightMenuItem;
     @FXML
@@ -108,80 +84,6 @@ public final class MainViewController {
     private MenuItem copyMenuItem;
     @FXML
     private MenuItem deleteMenuItem;
-    @FXML
-    private Label propertiesHeading;
-    @FXML
-    private Label propertiesDetails;
-    @FXML
-    private VBox inputsRow;
-    @FXML
-    private ChoiceBox<String> inputsChoice;
-    @FXML
-    private VBox delayRow;
-    @FXML
-    private TextField delayField;
-    @FXML
-    private VBox initialRow;
-    @FXML
-    private CheckBox initialCheck;
-    @FXML
-    private VBox frequencyRow;
-    @FXML
-    private TextField frequencyField;
-    @FXML
-    private VBox valueRow;
-    @FXML
-    private CheckBox valueCheck;
-    @FXML
-    private VBox colorRow;
-    @FXML
-    private ChoiceBox<String> colorChoice;
-    @FXML
-    private VBox nameRow;
-    @FXML
-    private TextField nameField;
-    @FXML
-    private VBox lampsRow;
-    @FXML
-    private TextField lampsField;
-    @FXML
-    private VBox groupRow;
-    @FXML
-    private TextField groupField;
-    @FXML
-    private VBox bitRow;
-    @FXML
-    private TextField bitField;
-    @FXML
-    private VBox textRow;
-    @FXML
-    private TextField textField;
-    @FXML
-    private VBox sizeRow;
-    @FXML
-    private ChoiceBox<String> sizeChoice;
-    @FXML
-    private VBox addressBitsRow;
-    @FXML
-    private ChoiceBox<String> addressBitsChoice;
-    @FXML
-    private VBox dataBitsRow;
-    @FXML
-    private ChoiceBox<String> dataBitsChoice;
-    @FXML
-    private VBox contentRow;
-    @FXML
-    private ChoiceBox<RomEditorViewModel.View> romViewChoice;
-    @FXML
-    private HBox romBaseBox;
-    @FXML
-    private ChoiceBox<Integer> romBaseChoice;
-    @FXML
-    private VBox romContentPane;
-    @FXML
-    private ToggleButton romHexButton;
-    @FXML
-    private ToggleButton romBinaryButton;
     @FXML
     private ChoiceBox<Long> speedChoice;
     @FXML
@@ -214,10 +116,12 @@ public final class MainViewController {
     private void initialize() {
         this.statusLabel.textProperty().bind(this.viewModel.statusProperty());
         initializeBoard();
+        initializePalette();
+        initializeSimulation();
         initializeAnalyzer();
         initializeEditing();
         initializeHierarchy();
-        initializeProperties();
+        this.propertiesPanelController.setViewModel(this.viewModel.board().properties());
         initializeAppearance();
         this.viewModel.setDialogs(new FxDialogs(() -> this.rootPane.getScene() == null ? null
                 : this.rootPane.getScene().getWindow()));
@@ -364,31 +268,6 @@ public final class MainViewController {
     }
 
     @FXML
-    private void handleAnalyzerZoomIn() {
-        this.analyzerView.zoomIn();
-    }
-
-    @FXML
-    private void handleAnalyzerZoomOut() {
-        this.analyzerView.zoomOut();
-    }
-
-    @FXML
-    private void handleAnalyzerFollow() {
-        this.viewModel.board().analyzer().follow();
-    }
-
-    @FXML
-    private void handleArm() {
-        final var analyzer = this.viewModel.board().analyzer();
-        if (analyzer.armedProperty().get()) {
-            analyzer.disarm();
-        } else {
-            analyzer.arm();
-        }
-    }
-
-    @FXML
     private void handleRun() {
         this.viewModel.board().toggleRunning();
     }
@@ -415,57 +294,9 @@ public final class MainViewController {
         return this.boardView;
     }
 
-    private void initializeAnalyzer() {
-        final var analyzer = this.viewModel.board().analyzer();
-        this.analyzerView = new AnalyzerView(analyzer);
-        this.analyzerScroll.setContent(this.analyzerView);
-        this.analyzerPanel.visibleProperty().bind(analyzer.visibleProperty());
-        this.analyzerPanel.managedProperty().bind(this.analyzerPanel.visibleProperty());
-        this.analyzerMenuItem.selectedProperty().bindBidirectional(analyzer.visibleProperty());
-        this.analyzerFollowButton.disableProperty().bind(analyzer.followingProperty());
-        this.triggerProbeChoice.setItems(analyzer.triggerChoices());
-        this.triggerProbeChoice.valueProperty().bindBidirectional(analyzer.triggerProbeProperty());
-        this.triggerValueChoice.getItems().setAll(Logic.ZERO, Logic.ONE);
-        this.triggerValueChoice.setConverter(new StringConverter<>() {
-            @Override
-            public String toString(final Logic value) {
-                return value == null ? "" : String.valueOf(value.symbol());
-            }
-
-            @Override
-            public Logic fromString(final String text) {
-                throw new UnsupportedOperationException();
-            }
-        });
-        this.triggerValueChoice.valueProperty().bindBidirectional(analyzer.triggerValueProperty());
-        this.armButton.disableProperty().bind(Bindings.isEmpty(analyzer.triggerChoices()));
-        analyzer.armedProperty().subscribe(this.armButton::setSelected);
-        this.capacityChoice.getItems().setAll(Settings.ANALYZER_CAPACITIES);
-        this.capacityChoice.setConverter(new StringConverter<>() {
-            @Override
-            public String toString(final Integer capacity) {
-                return capacity == null ? "" : Messages.format("analyzer.events", capacity);
-            }
-
-            @Override
-            public Integer fromString(final String text) {
-                throw new UnsupportedOperationException();
-            }
-        });
-        this.capacityChoice.setValue(analyzer.capacityProperty().get());
-        analyzer.capacityProperty().subscribe(value -> this.capacityChoice.setValue(value.intValue()));
-        this.capacityChoice.setOnAction(_ -> {
-            if (this.capacityChoice.getValue() != null) {
-                analyzer.capacityProperty().set(this.capacityChoice.getValue());
-            }
-        });
-    }
-
     private void initializeBoard() {
-        final var model = this.viewModel.board();
-        this.boardView = new BoardView(model);
+        this.boardView = new BoardView(this.viewModel.board());
         this.board.getChildren().add(this.boardView);
-        this.simulationLabel.textProperty().bind(model.simulationStatusProperty());
         this.zoomButton.textProperty().bind(this.boardView.zoomProperty()
                 .map(zoom -> Messages.format("status.zoom", Math.round(zoom.doubleValue() * 100))));
         this.rootPane.sceneProperty().subscribe(scene -> {
@@ -477,24 +308,32 @@ public final class MainViewController {
                         this.boardView::zoomOut);
             }
         });
+    }
+
+    private void initializeSimulation() {
+        final var model = this.viewModel.board();
+        this.simulationLabel.textProperty().bind(model.simulationStatusProperty());
         model.runningProperty().subscribe(this.runButton::setSelected);
         this.speedChoice.getItems().setAll(BoardViewModel.SPEEDS);
-        this.speedChoice.setConverter(new StringConverter<>() {
-            @Override
-            public String toString(final Long ticksPerSecond) {
-                return ticksPerSecond == null ? ""
-                        : ticksPerSecond == Simulation.TICKS_PER_SECOND ? Messages.format("speed.realTime")
-                        : Messages.format("speed.ticks", ticksPerSecond);
-            }
-
-            @Override
-            public Long fromString(final String text) {
-                throw new UnsupportedOperationException();
-            }
-        });
+        this.speedChoice.setConverter(new LabelConverter<>(MainViewController::speedLabel));
         this.speedChoice.valueProperty().bindBidirectional(model.speedProperty());
         this.seedMenuItem.textProperty().bind(model.seedProperty().map(seed -> Messages.format(
                 "menu.simulation.seed", seed)));
+    }
+
+    private static String speedLabel(final long ticksPerSecond) {
+        return ticksPerSecond == Simulation.TICKS_PER_SECOND ? Messages.format("speed.realTime")
+                : Messages.format("speed.ticks", ticksPerSecond);
+    }
+
+    private void initializeAnalyzer() {
+        final var analyzer = this.viewModel.board().analyzer();
+        this.analyzerPanelController.setViewModel(analyzer);
+        this.analyzerMenuItem.selectedProperty().bindBidirectional(analyzer.visibleProperty());
+    }
+
+    /// Gives every item of the palette its picture and lets it be dragged to the board.
+    private void initializePalette() {
         // the content of a titled pane is not part of the scene graph before its skin exists, so lookupAll would not
         // find the items yet
         for (final var group : this.palette.getChildren()) {
@@ -706,125 +545,6 @@ public final class MainViewController {
             items.add(item);
         }
         this.recentMenu.setDisable(items.isEmpty());
-    }
-
-    private void initializeProperties() {
-        final var properties = this.viewModel.board().properties();
-        this.propertiesHeading.textProperty().bind(properties.headingProperty());
-        this.propertiesDetails.textProperty().bind(properties.detailsProperty());
-        this.propertiesDetails.visibleProperty().bind(properties.detailsProperty().isNotEmpty());
-        this.propertiesDetails.managedProperty().bind(this.propertiesDetails.visibleProperty());
-        final var rows = Map.ofEntries(Map.entry(Property.INPUTS, this.inputsRow),
-                Map.entry(Property.DELAY, this.delayRow), Map.entry(Property.INITIAL, this.initialRow),
-                Map.entry(Property.FREQUENCY, this.frequencyRow), Map.entry(Property.VALUE, this.valueRow),
-                Map.entry(Property.COLOR, this.colorRow), Map.entry(Property.NAME, this.nameRow),
-                Map.entry(Property.TEXT, this.textRow), Map.entry(Property.GROUP, this.groupRow),
-                Map.entry(Property.BIT, this.bitRow), Map.entry(Property.LAMPS, this.lampsRow),
-                Map.entry(Property.SIZE, this.sizeRow), Map.entry(Property.ADDRESS_BITS, this.addressBitsRow),
-                Map.entry(Property.DATA_BITS, this.dataBitsRow), Map.entry(Property.CONTENT, this.contentRow));
-        rows.forEach((property, row) -> {
-            row.visibleProperty().bind(properties.availableProperty(property));
-            row.managedProperty().bind(row.visibleProperty());
-            row.disableProperty().bind(properties.editableProperty().not());
-        });
-        Map.of(Property.DELAY, this.delayField, Property.FREQUENCY,
-                this.frequencyField, Property.NAME, this.nameField, Property.TEXT, this.textField,
-                Property.GROUP, this.groupField, Property.BIT, this.bitField, Property.LAMPS, this.lampsField)
-                .forEach((property, field) -> {
-                    // keys that cannot lead to a valid value are refused while typing
-                    field.setTextFormatter(new TextFormatter<String>(
-                            change -> property.accepts(change.getControlNewText()) ? change : null));
-                    properties.valueProperty(property).subscribe(field::setText);
-                    // after a refused change the field shows the stored value again
-                    field.setOnAction(_ -> {
-                        properties.commit(property, field.getText());
-                        field.setText(properties.valueProperty(property).get());
-                    });
-                    field.focusedProperty().subscribe(focused -> {
-                        if (!focused) {
-                            properties.commit(property, field.getText());
-                            field.setText(properties.valueProperty(property).get());
-                        }
-                    });
-                });
-        Map.of(Property.INITIAL, this.initialCheck, Property.VALUE, this.valueCheck).forEach((property, check) -> {
-            properties.valueProperty(property).subscribe(value -> check.setSelected("1".equals(value)));
-            check.setOnAction(_ -> {
-                properties.commit(property, check.isSelected() ? "1" : "0");
-                check.setSelected("1".equals(properties.valueProperty(property).get()));
-            });
-        });
-        bindChoice(this.inputsChoice, Property.INPUTS, INPUT_COUNTS, inputs -> inputs);
-        bindChoice(this.colorChoice, Property.COLOR, Property.COLORS,
-                color -> Messages.format("properties.color." + color));
-        bindChoice(this.sizeChoice, Property.SIZE, Property.SIZES, size -> Messages.format("properties.size." + size));
-        bindChoice(this.addressBitsChoice, Property.ADDRESS_BITS, BIT_COUNTS, bits -> bits);
-        bindChoice(this.dataBitsChoice, Property.DATA_BITS, BIT_COUNTS, bits -> bits);
-        initializeRomEditor(properties.rom());
-    }
-
-    /// Binds a choice box to a property: it shows the value of the selected component and commits the chosen one.
-    private void bindChoice(final ChoiceBox<String> choice, final Property property, final List<String> items,
-            final Function<String, String> label) {
-        final var properties = this.viewModel.board().properties();
-        choice.getItems().setAll(items);
-        choice.setConverter(converter(label));
-        properties.valueProperty(property).subscribe(value -> choice.setValue(value.isEmpty() ? null : value));
-        choice.setOnAction(_ -> {
-            if (choice.getValue() != null) {
-                properties.commit(property, choice.getValue());
-                choice.setValue(properties.valueProperty(property).get());
-            }
-        });
-    }
-
-    private void initializeRomEditor(final RomEditorViewModel rom) {
-        this.romContentPane.getChildren().setAll(new RomContentView(rom));
-        this.romViewChoice.getItems().setAll(RomEditorViewModel.View.values());
-        this.romViewChoice.setConverter(converter(view -> Messages.format(switch (view) {
-            case GRID_7 -> "properties.content.grid7";
-            case GRID_8 -> "properties.content.grid8";
-            case LIST -> "properties.content.list";
-        })));
-        this.romViewChoice.valueProperty().bindBidirectional(rom.viewProperty());
-        this.romBaseBox.visibleProperty().bind(rom.viewProperty().isNotEqualTo(RomEditorViewModel.View.LIST));
-        this.romBaseBox.managedProperty().bind(this.romBaseBox.visibleProperty());
-        this.romBaseChoice.setConverter(converter(base -> rom.addressText(base) + "h"));
-        // new items clear the choice, so it is set again
-        rom.addressBitsProperty().subscribe(() -> {
-            this.romBaseChoice.getItems().setAll(rom.bases());
-            this.romBaseChoice.setValue(rom.baseProperty().get());
-        });
-        this.romBaseChoice.getItems().setAll(rom.bases());
-        rom.baseProperty().subscribe(base -> this.romBaseChoice.setValue(base.intValue()));
-        this.romBaseChoice.setOnAction(_ -> {
-            if (this.romBaseChoice.getValue() != null) {
-                rom.baseProperty().set(this.romBaseChoice.getValue());
-            }
-        });
-        rom.hexProperty().subscribe(hex -> (hex ? this.romHexButton : this.romBinaryButton).setSelected(true));
-        this.romHexButton.setOnAction(_ -> {
-            rom.hexProperty().set(true);
-            this.romHexButton.setSelected(true);
-        });
-        this.romBinaryButton.setOnAction(_ -> {
-            rom.hexProperty().set(false);
-            this.romBinaryButton.setSelected(true);
-        });
-    }
-
-    private static <T> StringConverter<T> converter(final Function<T, String> label) {
-        return new StringConverter<>() {
-            @Override
-            public String toString(final T value) {
-                return value == null ? "" : label.apply(value);
-            }
-
-            @Override
-            public T fromString(final String text) {
-                throw new UnsupportedOperationException();
-            }
-        };
     }
 
     private void initializeAppearance() {

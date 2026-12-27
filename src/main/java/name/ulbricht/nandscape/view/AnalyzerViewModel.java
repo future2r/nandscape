@@ -1,9 +1,11 @@
 package name.ulbricht.nandscape.view;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.NavigableMap;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.TreeMap;
@@ -25,7 +27,6 @@ import javafx.collections.ObservableList;
 import name.ulbricht.nandscape.compile.Compilation;
 import name.ulbricht.nandscape.settings.Settings;
 import name.ulbricht.nandscape.sim.Logic;
-import name.ulbricht.nandscape.sim.Net;
 import name.ulbricht.nandscape.sim.Recorder;
 import name.ulbricht.nandscape.sim.Simulation;
 
@@ -58,7 +59,6 @@ public final class AnalyzerViewModel {
     private Optional<Recorder> recorder = Optional.empty();
     private List<String> probeLabels = List.of();
     private List<Compilation.Probe> probes = List.of();
-    private List<Net> probeNets = List.of();
     private double ticksPerPixel = DEFAULT_TICKS_PER_PIXEL;
     /// The time at the right edge while the view does not follow the simulation.
     private long end;
@@ -143,42 +143,12 @@ public final class AnalyzerViewModel {
     /// @param newCompilation the compiled project with its probes, or empty if it does not compile
     /// @param newSimulation  its simulation, or empty
     public void attach(final Optional<Compilation> newCompilation, final Optional<Simulation> newSimulation) {
-        this.recorder.ifPresent(r -> this.simulation.ifPresent(s -> s.removeListener(r)));
-        this.recorder = Optional.empty();
+        stopRecording();
         this.simulation = newSimulation;
-        final var probes = newCompilation.map(Compilation::probes).orElse(List.of());
-        final var labels = new ArrayList<String>();
-        final var newRows = new ArrayList<Row>();
-        final var groups = new LinkedHashMap<String, List<Integer>>();
-        for (var index = 0; index < probes.size(); index++) {
-            final var probe = probes.get(index);
-            var label = label(probe.instance(), probe.name());
-            if (labels.contains(label)) {
-                // two probes with the same name, from a file that was not edited here: the id tells them apart
-                label = label(probe.instance(), probe.name() + " (" + probe.path().substring(probe.path()
-                        .lastIndexOf('/') + 1) + ")");
-            }
-            labels.add(label);
-            newRows.add(new Row(label, List.of(index), false));
-            if (!probe.group().isEmpty()) {
-                groups.computeIfAbsent(label(probe.instance(), probe.group()), _ -> new ArrayList<>()).add(index);
-            }
-        }
-        groups.forEach((label, members) -> {
-            // bit 0 first; the row follows the last probe of the group
-            final var sorted = members.stream().sorted((a, b) -> Integer.compare(probes.get(a).bit(),
-                    probes.get(b).bit())).toList();
-            final var last = members.getLast();
-            var position = 0;
-            while (position < newRows.size() && newRows.get(position).tracks().getFirst() != last) {
-                position++;
-            }
-            newRows.add(position + 1, new Row(label, sorted, true));
-        });
+        this.probes = newCompilation.map(Compilation::probes).orElse(List.of());
+        final var labels = labels(this.probes);
         this.probeLabels = List.copyOf(labels);
-        this.probes = List.copyOf(probes);
-        this.probeNets = probes.stream().map(Compilation.Probe::net).toList();
-        this.rows.setAll(newRows);
+        this.rows.setAll(createRows());
         if (!this.triggerChoices.equals(labels)) {
             this.triggerChoices.setAll(labels);
         }
@@ -187,6 +157,45 @@ public final class AnalyzerViewModel {
         }
         this.cursor = OptionalLong.empty();
         restartRecording();
+    }
+
+    /// Returns the names of the probes, each with the path of its instance.
+    private static List<String> labels(final List<Compilation.Probe> probes) {
+        final var labels = new ArrayList<String>();
+        for (final var probe : probes) {
+            final var label = label(probe.instance(), probe.name());
+            if (labels.contains(label)) {
+                // two probes with the same name, from a file that was not edited here: the id tells them apart
+                final var id = probe.path().substring(probe.path().lastIndexOf('/') + 1);
+                labels.add(label(probe.instance(), probe.name() + " (" + id + ")"));
+            } else {
+                labels.add(label);
+            }
+        }
+        return labels;
+    }
+
+    /// Returns a row per probe, and below the last probe of each group the row with the number of the group.
+    private List<Row> createRows() {
+        final var result = new ArrayList<Row>();
+        final var groups = new LinkedHashMap<String, List<Integer>>();
+        for (var index = 0; index < this.probes.size(); index++) {
+            final var probe = this.probes.get(index);
+            result.add(new Row(this.probeLabels.get(index), List.of(index), false));
+            if (!probe.group().isEmpty()) {
+                groups.computeIfAbsent(label(probe.instance(), probe.group()), _ -> new ArrayList<>()).add(index);
+            }
+        }
+        groups.forEach((label, members) -> {
+            final var lastMember = members.getLast();
+            var position = 0;
+            while (position < result.size() && result.get(position).tracks().getFirst() != lastMember) {
+                position++;
+            }
+            final var fromBitZero = members.stream().sorted(Comparator.comparingInt(this::bit)).toList();
+            result.add(position + 1, new Row(label, fromBitZero, true));
+        });
+        return result;
     }
 
     /// Takes over what the simulation did since the last frame; the board calls this once per frame.
@@ -322,8 +331,8 @@ public final class AnalyzerViewModel {
         if (this.recorder.isEmpty()) {
             return "";
         }
-        return row.group() ? number(row, tick) : String.valueOf(this.recorder.get().value(row.tracks().getFirst(),
-                tick).symbol());
+        return row.group() ? number(row, tick)
+                : String.valueOf(this.recorder.get().value(row.tracks().getFirst(), tick).symbol());
     }
 
     /// Returns from when on all probes are known: the start of recording, or later once the oldest changes were
@@ -359,36 +368,48 @@ public final class AnalyzerViewModel {
         if (this.recorder.isEmpty()) {
             return List.of();
         }
-        // the times at which a probe of the group changes, and whether it changes often there
+        final var times = changeTimes(row, from, to, resolution);
+        final var result = new ArrayList<Stretch>();
+        times.forEach((tick, changesOften) -> {
+            final var next = Optional.ofNullable(times.higherKey(tick)).orElse(Long.MAX_VALUE);
+            if (changesOften || next - tick < resolution) {
+                addBusy(result, tick);
+                // a burst lasts less than the resolution; then the number is steady until the next change
+                final var calm = tick + resolution;
+                if (next >= calm && calm <= to) {
+                    result.add(new Stretch(calm, number(row, calm), false));
+                }
+            } else {
+                addSteady(result, tick, number(row, tick));
+            }
+        });
+        return result;
+    }
+
+    /// Returns the times at which a probe of a group changes, and whether it changes often there.
+    private NavigableMap<Long, Boolean> changeTimes(final Row row, final long from, final long to,
+            final long resolution) {
         final var times = new TreeMap<Long, Boolean>();
         times.put(from, false);
         for (final var track : row.tracks()) {
-            this.recorder.get().changes(track, from, to, resolution)
+            this.recorder.orElseThrow().changes(track, from, to, resolution)
                     .forEach(change -> times.merge(change.tick(), change.busy(), Boolean::logicalOr));
         }
-        final var result = new ArrayList<Stretch>();
-        for (final var entry : times.entrySet()) {
-            final var tick = entry.getKey();
-            final var next = times.higherKey(tick);
-            final var busy = entry.getValue() || next != null && next - tick < resolution;
-            final var previous = result.isEmpty() ? null : result.getLast();
-            if (busy) {
-                if (previous == null || !previous.busy()) {
-                    result.add(new Stretch(tick, "", true));
-                }
-                // a burst lasts less than the resolution; then the number is steady until the next change
-                final var calm = tick + resolution;
-                if ((next == null || next >= calm) && calm <= to) {
-                    result.add(new Stretch(calm, number(row, calm), false));
-                }
-                continue;
-            }
-            final var text = number(row, tick);
-            if (previous == null || previous.busy() || !previous.text().equals(text)) {
-                result.add(new Stretch(tick, text, false));
-            }
+        return times;
+    }
+
+    /// Adds a busy stretch, unless the last one is busy already.
+    private static void addBusy(final List<Stretch> stretches, final long tick) {
+        if (stretches.isEmpty() || !stretches.getLast().busy()) {
+            stretches.add(new Stretch(tick, "", true));
         }
-        return result;
+    }
+
+    /// Adds a stretch with a number, unless the last one shows the same number.
+    private static void addSteady(final List<Stretch> stretches, final long tick, final String text) {
+        if (stretches.isEmpty() || stretches.getLast().busy() || !stretches.getLast().text().equals(text)) {
+            stretches.add(new Stretch(tick, text, false));
+        }
     }
 
     private String number(final Row row, final long tick) {
@@ -437,10 +458,16 @@ public final class AnalyzerViewModel {
     }
 
     private void restartRecording() {
-        this.recorder.ifPresent(r -> this.simulation.ifPresent(s -> s.removeListener(r)));
-        this.recorder = this.simulation.map(s -> new Recorder(s, this.probeNets, this.capacity.get()));
+        stopRecording();
+        final var nets = this.probes.stream().map(Compilation.Probe::net).toList();
+        this.recorder = this.simulation.map(s -> new Recorder(s, nets, this.capacity.get()));
         this.armed.set(false);
         changed();
+    }
+
+    private void stopRecording() {
+        this.recorder.ifPresent(r -> this.simulation.ifPresent(s -> s.removeListener(r)));
+        this.recorder = Optional.empty();
     }
 
     private void changed() {

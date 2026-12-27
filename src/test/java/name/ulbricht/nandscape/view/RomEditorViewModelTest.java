@@ -28,6 +28,11 @@ class RomEditorViewModelTest {
         return this.board.editor().circuit().component("rom1").orElseThrow().property("content");
     }
 
+    private void click(final double x, final double y) {
+        this.board.pressed(x, y, false);
+        this.board.released(x, y);
+    }
+
     @Test
     void aClickOnADotSwitchesItsBitAndCanBeUndone() {
         assertTrue(this.board.drop("rom", 10, 10));
@@ -115,8 +120,7 @@ class RomEditorViewModelTest {
                 Component.of("rom1", "rom", 10, 0)), List.of(),
                 List.of(Wire.of("k1.Y", "rom1.A0"), Wire.of("k2.Y", "rom1.A1"), Wire.of("k2.Y", "rom1.A2")));
         this.board.setProject(new Project("main", List.of(main)));
-        this.board.pressed(14, 4, false);
-        this.board.released(14, 4);
+        click(14, 4);
         // A3 is open and reads unknown
         assertEquals(-1, this.rom.currentAddressProperty().get());
 
@@ -124,12 +128,10 @@ class RomEditorViewModelTest {
                 List.of(Wire.of("k1.Y", "rom1.A0"), Wire.of("k2.Y", "rom1.A1"), Wire.of("k2.Y", "rom1.A2"),
                         Wire.of("k1.Y", "rom1.A3")));
         this.board.setProject(new Project("main", List.of(connected)));
-        this.board.pressed(14, 4, false);
-        this.board.released(14, 4);
+        click(14, 4);
         assertEquals(9, this.rom.currentAddressProperty().get());
 
-        this.board.pressed(40, 40, false);
-        this.board.released(40, 40);
+        click(40, 40);
         assertEquals(-1, this.rom.currentAddressProperty().get());
     }
 }

@@ -34,6 +34,38 @@ public record Component(String id, String type, int x, int y, Map<String, String
         return new Component(id, type, x, y, Map.of());
     }
 
+    /// Returns a copy at another place.
+    ///
+    /// @param dx the columns to move
+    /// @param dy the rows to move
+    /// @return the copy
+    public Component movedBy(final int dx, final int dy) {
+        return new Component(this.id, this.type, this.x + dx, this.y + dy, this.properties);
+    }
+
+    /// Returns a copy with another id.
+    ///
+    /// @param newId the id
+    /// @return the copy
+    public Component withId(final String newId) {
+        return new Component(newId, this.type, this.x, this.y, this.properties);
+    }
+
+    /// Returns a copy of another type.
+    ///
+    /// @param newType the type: a primitive name or the id of a circuit
+    /// @return the copy
+    public Component withType(final String newType) {
+        return new Component(this.id, newType, this.x, this.y, this.properties);
+    }
+
+    /// Returns where the component is.
+    ///
+    /// @return the grid point of its upper left corner
+    public Point position() {
+        return new Point(this.x, this.y);
+    }
+
     /// Returns a copy with one more property.
     ///
     /// @param name  the name of the property
@@ -68,5 +100,20 @@ public record Component(String id, String type, int x, int y, Map<String, String
     /// @return the type, or empty if the component is a circuit instance or of an unknown type
     public Optional<PrimitiveType> primitive() {
         return PrimitiveType.of(this.type);
+    }
+
+    /// Tells whether the component is of a primitive type.
+    ///
+    /// @param primitive the type
+    /// @return `true` if it is of that type
+    public boolean is(final PrimitiveType primitive) {
+        return this.type.equals(primitive.id());
+    }
+
+    /// Tells whether the component is an input or output pin of its circuit.
+    ///
+    /// @return `true` for a connection point of the instances
+    public boolean isPin() {
+        return primitive().filter(PrimitiveType::isPin).isPresent();
     }
 }

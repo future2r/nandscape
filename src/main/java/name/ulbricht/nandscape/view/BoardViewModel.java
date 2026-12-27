@@ -1,7 +1,6 @@
 package name.ulbricht.nandscape.view;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -27,24 +26,23 @@ import javafx.beans.property.SimpleObjectProperty;
 import name.ulbricht.nandscape.Messages;
 import name.ulbricht.nandscape.compile.CircuitLibrary;
 import name.ulbricht.nandscape.compile.CompileException;
-import name.ulbricht.nandscape.compile.Compilation;
 import name.ulbricht.nandscape.compile.Compiler;
 import name.ulbricht.nandscape.edit.Editor;
 import name.ulbricht.nandscape.edit.Footprint;
 import name.ulbricht.nandscape.edit.Fragment;
 import name.ulbricht.nandscape.edit.History;
 import name.ulbricht.nandscape.edit.Property;
+import name.ulbricht.nandscape.edit.WireRoute;
 import name.ulbricht.nandscape.library.BuiltInLibrary;
 import name.ulbricht.nandscape.model.Circuit;
 import name.ulbricht.nandscape.model.Component;
 import name.ulbricht.nandscape.model.Endpoint;
+import name.ulbricht.nandscape.model.Junction;
 import name.ulbricht.nandscape.model.Point;
 import name.ulbricht.nandscape.model.PrimitiveType;
 import name.ulbricht.nandscape.model.Project;
 import name.ulbricht.nandscape.model.Wire;
 import name.ulbricht.nandscape.sim.Logic;
-import name.ulbricht.nandscape.sim.Primitive;
-import name.ulbricht.nandscape.sim.Scheduler;
 import name.ulbricht.nandscape.sim.Simulation;
 
 /// The state of the circuit board: the edited circuit, the selection, the action in progress with the mouse and
@@ -59,9 +57,9 @@ public final class BoardViewModel {
     private static final long SEED = 1;
     /// The largest random seed of a restart; small numbers are easy to note and enter again.
     private static final int MAX_RANDOM_SEED = 1_000_000;
-    /// How long a new simulation runs right away, so that the values of the switches have arrived.
-    private static final long SETTLE_TICKS = 10_000;
     private static final String MAIN = "main";
+    /// The current address of a ROM that has none.
+    private static final int NO_ADDRESS = -1;
     private static final Map<Locale, BuiltInLibrary> LIBRARIES = new ConcurrentHashMap<>();
     /// How far a pasted copy is moved from the original, in grid units per try.
     private static final int PASTE_OFFSET = 2;
@@ -73,7 +71,6 @@ public final class BoardViewModel {
         NONE, MOVE, RUBBER_BAND, WIRE_DRAG, WIRE_CLICK, OPERATE
     }
 
-    private final LongSupplier clock;
     private final CircuitLibrary library = library();
     private final ReadOnlyStringWrapper hint =
             new ReadOnlyStringWrapper(this, "hint", Messages.format("status.ready"));
@@ -90,15 +87,6 @@ public final class BoardViewModel {
     private final Set<String> selectedIds = new HashSet<>();
     private final Set<Wire> selectedWires = new HashSet<>();
 
-    private Optional<Compilation> compilation = Optional.empty();
-    private Optional<Simulation> simulation = Optional.empty();
-    private Optional<Scheduler> scheduler = Optional.empty();
-    private Optional<Afterglow> afterglow = Optional.empty();
-    /// Whether a dot still glew on at the last frame, so that the board is drawn once more when it goes dark.
-    private boolean fading;
-    /// The values the user gave switches and buttons, by path; they survive recompiling.
-    private final Map<String, Logic> sourceValues = new HashMap<>();
-
     private Mode mode = Mode.NONE;
     private double pointerX;
     private double pointerY;
@@ -114,16 +102,17 @@ public final class BoardViewModel {
     private final ReadOnlyBooleanWrapper hasSelection = new ReadOnlyBooleanWrapper(this, "hasSelection");
     private final PropertiesViewModel properties = new PropertiesViewModel(this::setProperty);
     private final AnalyzerViewModel analyzer = new AnalyzerViewModel();
+    private final LiveSimulation simulation;
     /// What the properties panel shows: the project and the selection it was filled from.
-    private Object propertiesSource = "";
     private Project propertiesProject;
+    private List<Set<?>> propertiesSelection = List.of();
 
     /// Creates the board with an empty circuit.
     ///
     /// @param clock the wall-clock time in nanoseconds, as from [System#nanoTime()]
     public BoardViewModel(final LongSupplier clock) {
-        this.clock = clock;
-        this.speed.subscribe(value -> this.scheduler.ifPresent(s -> s.setTicksPerSecond(value)));
+        this.simulation = new LiveSimulation(clock, this.analyzer);
+        this.speed.subscribe(this.simulation::setTicksPerSecond);
         setProject(emptyProject());
     }
 
@@ -237,14 +226,18 @@ public final class BoardViewModel {
     ///
     /// @param target where to look; a location that does not exist (any more) shows the main circuit
     public void open(final Location target) {
-        final var project = this.editor.project();
+        show(this.editor.project(), target);
+        redraw();
+    }
+
+    /// Shows a circuit of a project; the main circuit if the location does not exist there.
+    private void show(final Project project, final Location target) {
         final var editorOn = resolve(project, target);
         this.location = editorOn.isPresent() ? target : Location.main(project.main());
         this.editor = editorOn.orElseGet(() -> new Editor(project, project.main(), this.library));
         this.mode = Mode.NONE;
         this.glassBoxes.clear();
         selectOnly(Set.of(), Set.of());
-        redraw();
     }
 
     /// Tells whether a location exists in the current project.
@@ -301,10 +294,7 @@ public final class BoardViewModel {
     ///
     /// @return `true` if exactly one instance is selected
     public boolean openSelection() {
-        if (this.selectedIds.size() != 1) {
-            return false;
-        }
-        final var component = this.editor.circuit().component(this.selectedIds.iterator().next());
+        final var component = selectedComponent();
         final var definition = component.flatMap(this.editor::definition);
         definition.ifPresent(d -> this.onOpen.accept(this.location.child(component.get().id(), d.id())));
         return definition.isPresent();
@@ -315,13 +305,9 @@ public final class BoardViewModel {
     /// @param name the name of the circuit
     /// @return the id of the new circuit
     public String newCircuit(final String name) {
-        final var ids = new ArrayList<String>();
-        record(() -> {
-            ids.add(this.editor.addCircuit(name));
-            return Editor.Outcome.DONE;
-        });
+        final var id = record(() -> this.editor.addCircuit(name));
         changed();
-        return ids.getFirst();
+        return id;
     }
 
     /// Moves the selection into a new circuit and puts an instance of it in its place, which is then selected.
@@ -332,20 +318,15 @@ public final class BoardViewModel {
         if (refusedAsReadOnly()) {
             return Optional.empty();
         }
-        final var instance = new ArrayList<String>();
-        change(() -> {
-            final var id = this.editor.extract(this.selectedIds, name);
-            id.ifPresent(instance::add);
-            return id.isPresent() ? Editor.Outcome.DONE : Editor.Outcome.OCCUPIED;
-        });
+        final var instance = record(() -> this.editor.extract(this.selectedIds, name));
         if (instance.isEmpty()) {
             setHint(this.selectedIds.isEmpty() ? "status.nothingSelected" : "status.occupied");
             return Optional.empty();
         }
-        selectOnly(Set.of(instance.getFirst()), Set.of());
+        selectOnly(Set.of(instance.get()), Set.of());
         setHint("status.ready");
         changed();
-        return this.editor.circuit().component(instance.getFirst()).map(Component::type);
+        return this.editor.circuit().component(instance.get()).map(Component::type);
     }
 
     /// Copies a library circuit into the project, so it can be changed, and opens the copy. The circuit is that of
@@ -354,48 +335,44 @@ public final class BoardViewModel {
     ///
     /// @return the id of the copy, or empty if there is nothing to copy; the reason is shown as a hint
     public Optional<String> copyIntoProject() {
-        final String instanceId;
-        final Location parent;
-        if (this.editor.isReadOnly()) {
-            final var path = this.location.path().orElse(List.of());
-            if (path.isEmpty()) {
-                setHint("status.nothingToCopy");
-                return Optional.empty();
-            }
-            instanceId = path.getLast();
-            parent = parentOf(path);
-        } else {
-            final var selected = this.selectedIds.size() == 1
-                    ? this.editor.circuit().component(this.selectedIds.iterator().next())
-                    : Optional.<Component>empty();
-            if (selected.isEmpty() || !Editor.isLibraryId(selected.get().type())) {
-                setHint("status.nothingToCopy");
-                return Optional.empty();
-            }
-            instanceId = selected.get().id();
-            parent = this.location;
+        final var instance = instanceToCopy();
+        if (instance.isEmpty()) {
+            setHint("status.nothingToCopy");
+            return Optional.empty();
         }
+        final var parent = instance.get().parent();
         final var before = this.editor.project();
         final var parentEditor = resolve(before, parent).filter(e -> !e.isReadOnly());
         if (parentEditor.isEmpty()) {
             setHint("status.readOnly");
             return Optional.empty();
         }
-        final var copy = parentEditor.get().copyIntoProject(instanceId);
+        final var copy = parentEditor.get().copyIntoProject(instance.get().id());
         if (copy.isEmpty()) {
             setHint("status.nothingToCopy");
             return Optional.empty();
         }
         this.history.record(before);
-        this.editor = parentEditor.get();
-        this.location = parent;
-        this.mode = Mode.NONE;
-        this.glassBoxes.clear();
-        selectOnly(Set.of(), Set.of());
+        show(parentEditor.get().project(), parent);
         setHint("status.ready");
         changed();
-        this.onOpen.accept(parent.child(instanceId, copy.get()));
+        this.onOpen.accept(parent.child(instance.get().id(), copy.get()));
         return copy;
+    }
+
+    /// Finds the instance whose library circuit is to be copied: the selected one, or the one the shown library
+    /// circuit is shown through.
+    private Optional<Instance> instanceToCopy() {
+        if (this.editor.isReadOnly()) {
+            return this.location.path().filter(path -> !path.isEmpty())
+                    .map(path -> new Instance(parentOf(path), path.getLast()));
+        }
+        return selectedComponent().filter(component -> Editor.isLibraryId(component.type()))
+                .map(component -> new Instance(this.location, component.id()));
+    }
+
+    /// An instance and the location of the circuit it is in.
+    private record Instance(Location parent, String id) {
     }
 
     /// Tells whether the shown circuit belongs to the library and cannot be changed.
@@ -461,14 +438,9 @@ public final class BoardViewModel {
     /// @param project the project
     public void setProject(final Project project) {
         this.seed.set(SEED);
-        this.editor = new Editor(project, project.main(), this.library);
-        this.location = Location.main(project.main());
-        this.selectedIds.clear();
-        this.glassBoxes.clear();
-        this.selectedWires.clear();
-        this.sourceValues.clear();
+        this.simulation.clearSources();
         this.history.clear();
-        this.mode = Mode.NONE;
+        show(project, Location.main(project.main()));
         recompile();
     }
 
@@ -503,10 +475,10 @@ public final class BoardViewModel {
         if (this.mode != Mode.WIRE_DRAG && this.mode != Mode.WIRE_CLICK || this.wireStart.isEmpty()) {
             return List.of();
         }
-        final var start = this.editor.position(this.wireStart.get());
-        return start.map(point -> Editor.route(point, this.corners,
-                new Point(snap(this.pointerX), snap(this.pointerY)),
-                this.wireStart.get() instanceof Endpoint.PinEnd, false)).orElse(List.of());
+        final var start = this.wireStart.get();
+        final var pointer = new Point(snap(this.pointerX), snap(this.pointerY));
+        return this.editor.position(start).map(point -> WireRoute.between(point, WireRoute.End.of(start),
+                this.corners, pointer, WireRoute.End.FREE)).orElse(List.of());
     }
 
     /// Returns the rubber band.
@@ -543,8 +515,7 @@ public final class BoardViewModel {
         if (!this.location.hasValues()) {
             return Logic.ZERO;
         }
-        final var net = this.compilation.flatMap(c -> c.net(this.location.prefix() + prefix + endpoint.text()));
-        return net.flatMap(n -> this.simulation.map(s -> s.value(n))).orElse(Logic.UNKNOWN);
+        return this.simulation.value(this.location.prefix() + prefix + endpoint.text());
     }
 
     /// Tells whether the net at a pad or junction oscillates.
@@ -562,9 +533,8 @@ public final class BoardViewModel {
     /// @param endpoint the pad or junction inside the instance
     /// @return `true` if the simulation halted because of this net
     public boolean isOscillating(final String prefix, final Endpoint endpoint) {
-        final var net = this.compilation.filter(_ -> this.location.hasValues())
-                .flatMap(c -> c.net(this.location.prefix() + prefix + endpoint.text()));
-        return net.isPresent() && this.simulation.map(s -> s.oscillatingNets().contains(net.get())).orElse(false);
+        return this.location.hasValues()
+                && this.simulation.isOscillating(this.location.prefix() + prefix + endpoint.text());
     }
 
     /// Tells whether a dot of a dot matrix display is lit or still glows on.
@@ -576,8 +546,8 @@ public final class BoardViewModel {
     /// @param column    the column, 0 at the right
     /// @return `true` if the dot lights
     public boolean glows(final String prefix, final String component, final int row, final int column) {
-        return this.location.hasValues() && this.afterglow.map(a -> a.glows(this.location.prefix() + prefix
-                + component, row, column, this.clock.getAsLong())).orElse(false);
+        return this.location.hasValues()
+                && this.simulation.glows(this.location.prefix() + prefix + component, row, column);
     }
 
     /// Tells whether an input reads nothing.
@@ -597,8 +567,8 @@ public final class BoardViewModel {
     /// @param pin       the name of the pin
     /// @return `true` if no output drives the input
     public boolean isOpenInput(final String prefix, final String component, final String pin) {
-        return this.location.hasValues() && this.compilation.map(c -> c.openInputs().contains(
-                new Compilation.OpenInput(this.location.prefix() + prefix + component, pin))).orElse(false);
+        return this.location.hasValues()
+                && this.simulation.isOpenInput(this.location.prefix() + prefix + component, pin);
     }
 
     // ---- mouse and keyboard ----
@@ -623,55 +593,67 @@ public final class BoardViewModel {
         this.pointerX = x;
         this.pointerY = y;
         if (this.mode == Mode.WIRE_CLICK) {
-            finishWire(x, y, false);
+            if (!connectWireAt(x, y)) {
+                addCorner(x, y);
+            }
             return;
         }
         if (this.running.get() && operate(x, y)) {
             return;
         }
         final var endpoint = this.editor.endpointAt(x, y);
+        final var part = partAt(x, y);
+        final var wire = this.editor.wireAt(x, y);
         if (endpoint.isPresent() && !this.editor.isReadOnly()) {
             this.mode = Mode.WIRE_DRAG;
             this.wireStart = endpoint;
             this.corners.clear();
-            redraw();
-            return;
+        } else if (part.isPresent()) {
+            pressedPart(part.get(), shift);
+        } else if (wire.isPresent()) {
+            pressedWire(wire.get(), shift);
+        } else {
+            if (!shift) {
+                selectOnly(Set.of(), Set.of());
+            }
+            startDrag(Mode.RUBBER_BAND);
         }
-        final var component = this.editor.componentAt(x, y).map(Component::id)
+        redraw();
+    }
+
+    /// Finds the component or junction under a point.
+    ///
+    /// @return its id
+    private Optional<String> partAt(final double x, final double y) {
+        return this.editor.componentAt(x, y).map(Component::id)
                 .or(() -> this.editor.circuit().junctions().stream()
                         .filter(j -> Math.hypot(j.x() - x, j.y() - y) <= Editor.CATCH_DISTANCE)
-                        .map(j -> j.id()).findFirst());
-        if (component.isPresent()) {
-            if (shift) {
-                toggle(this.selectedIds, component.get());
-            } else if (!this.selectedIds.contains(component.get())) {
-                selectOnly(Set.of(component.get()), Set.of());
-            }
-            if (this.selectedIds.contains(component.get()) && !this.editor.isReadOnly()) {
-                this.mode = Mode.MOVE;
-                this.startX = x;
-                this.startY = y;
-            }
-            redraw();
-            return;
+                        .map(Junction::id).findFirst());
+    }
+
+    private void pressedPart(final String id, final boolean shift) {
+        if (shift) {
+            toggle(this.selectedIds, id);
+        } else if (!this.selectedIds.contains(id)) {
+            selectOnly(Set.of(id), Set.of());
         }
-        final var wire = this.editor.wireAt(x, y);
-        if (wire.isPresent()) {
-            if (shift) {
-                toggle(this.selectedWires, wire.get());
-            } else {
-                selectOnly(Set.of(), Set.of(wire.get()));
-            }
-            redraw();
-            return;
+        if (this.selectedIds.contains(id) && !this.editor.isReadOnly()) {
+            startDrag(Mode.MOVE);
         }
-        if (!shift) {
-            selectOnly(Set.of(), Set.of());
+    }
+
+    private void pressedWire(final Wire wire, final boolean shift) {
+        if (shift) {
+            toggle(this.selectedWires, wire);
+        } else {
+            selectOnly(Set.of(), Set.of(wire));
         }
-        this.mode = Mode.RUBBER_BAND;
-        this.startX = x;
-        this.startY = y;
-        redraw();
+    }
+
+    private void startDrag(final Mode dragMode) {
+        this.mode = dragMode;
+        this.startX = this.pointerX;
+        this.startY = this.pointerY;
     }
 
     /// Handles a mouse move with the button held.
@@ -715,13 +697,13 @@ public final class BoardViewModel {
                 if (this.editor.endpointAt(x, y).equals(this.wireStart) && this.corners.isEmpty()) {
                     this.mode = Mode.WIRE_CLICK;
                     setHint("status.wire");
-                } else {
-                    finishWire(x, y, true);
+                } else if (!connectWireAt(x, y)) {
+                    cancel();
                 }
             }
             case OPERATE -> {
                 this.mode = Mode.NONE;
-                this.pressedButton.ifPresent(path -> setSource(path, Logic.ZERO));
+                this.pressedButton.ifPresent(path -> this.simulation.setSource(path, Logic.ZERO));
                 this.pressedButton = Optional.empty();
             }
             case NONE, WIRE_CLICK -> {
@@ -767,19 +749,15 @@ public final class BoardViewModel {
             setHint("status.containsItself");
             return Optional.empty();
         }
-        final var placed = new ArrayList<String>();
-        final var outcome = change(() -> {
-            final var id = this.editor.place(type, x, y);
-            id.ifPresent(placed::add);
-            return id.isPresent() ? Editor.Outcome.DONE : Editor.Outcome.OCCUPIED;
-        });
-        if (placed.isEmpty()) {
-            report(outcome);
+        if (refusedAsReadOnly()) {
             return Optional.empty();
         }
-        selectOnly(Set.of(placed.getFirst()), Set.of());
-        report(outcome);
-        return Optional.of(placed.getFirst());
+        final var placed = record(() -> this.editor.place(type, x, y));
+        if (placed.isPresent()) {
+            selectOnly(Set.of(placed.get()), Set.of());
+        }
+        report(placed.isPresent() ? Editor.Outcome.DONE : Editor.Outcome.OCCUPIED);
+        return placed;
     }
 
     /// Connects two pads or junctions with a wire without corners.
@@ -851,14 +829,9 @@ public final class BoardViewModel {
         }
         for (var step = 1; step <= PASTE_TRIES; step++) {
             final var offset = PASTE_OFFSET * step;
-            final var pasted = new ArrayList<Set<String>>();
-            change(() -> {
-                final var ids = this.editor.paste(fragment, offset, offset);
-                ids.ifPresent(pasted::add);
-                return ids.isPresent() ? Editor.Outcome.DONE : Editor.Outcome.OCCUPIED;
-            });
-            if (!pasted.isEmpty()) {
-                selectOnly(pasted.getFirst(), new HashSet<>(this.editor.copy(pasted.getFirst(), Set.of()).wires()));
+            final var pasted = record(() -> this.editor.paste(fragment, offset, offset));
+            if (pasted.isPresent()) {
+                selectOnly(pasted.get(), new HashSet<>(this.editor.copy(pasted.get(), Set.of()).wires()));
                 setHint("status.ready");
                 changed();
                 return true;
@@ -924,13 +897,7 @@ public final class BoardViewModel {
 
     /// Starts or pauses the simulation (F5).
     public void toggleRunning() {
-        this.scheduler.ifPresent(s -> {
-            if (s.isRunning()) {
-                s.pause();
-            } else {
-                s.start(this.clock.getAsLong());
-            }
-        });
+        this.simulation.toggleRunning();
         updateSimulationStatus();
         redraw();
     }
@@ -964,33 +931,23 @@ public final class BoardViewModel {
 
     /// Advances to the next clock edge (F6).
     public void step() {
-        this.scheduler.ifPresent(s -> {
-            if (!s.step(this.clock.getAsLong())) {
-                setHint("status.noClock");
-            }
-            this.afterglow.ifPresent(a -> a.frame(this.clock.getAsLong()));
-            this.fading = true;
-        });
+        if (!this.simulation.step()) {
+            setHint("status.noClock");
+        }
         updateSimulationStatus();
         redraw();
     }
 
     /// Lets the simulation follow the wall-clock time; the view calls this once per frame.
     public void frame() {
-        final var now = this.clock.getAsLong();
-        if (this.scheduler.isEmpty() || !this.scheduler.get().isRunning()) {
-            // paused: dots that glow on still go dark, and the board is drawn once more after the last one
-            final var wasFading = this.fading;
-            this.fading = this.afterglow.map(a -> a.isFading(now)).orElse(false);
-            if (wasFading) {
+        if (!this.simulation.isRunning()) {
+            if (this.simulation.fade()) {
                 redraw();
             }
             return;
         }
-        this.scheduler.get().frame(now);
-        this.afterglow.ifPresent(a -> a.frame(now));
-        this.fading = true;
-        if (!this.scheduler.get().isRunning()) {
+        this.simulation.followClock();
+        if (!this.simulation.isRunning()) {
             setHint("status.oscillation");
         }
         updateSimulationStatus();
@@ -1001,53 +958,49 @@ public final class BoardViewModel {
     ///
     /// @return `true` if there was one
     private boolean operate(final double x, final double y) {
-        final var component = this.editor.componentAt(x, y);
-        final var type = component.flatMap(Component::primitive);
-        if (type.isEmpty() || type.get() != PrimitiveType.SWITCH && type.get() != PrimitiveType.BUTTON) {
+        final var component = this.editor.componentAt(x, y).orElse(null);
+        if (component == null || !this.location.hasValues()) {
             return false;
         }
-        if (!this.location.hasValues()) {
-            return false;
-        }
-        final var path = this.location.prefix() + component.get().id();
-        if (type.get() == PrimitiveType.SWITCH) {
-            final var value = value(new Endpoint.PinEnd(component.get().id(), "Y"));
-            setSource(path, value == Logic.ONE ? Logic.ZERO : Logic.ONE);
-        } else {
-            setSource(path, Logic.ONE);
+        final var path = this.location.prefix() + component.id();
+        if (component.is(PrimitiveType.SWITCH)) {
+            final var value = value(new Endpoint.PinEnd(component.id(), "Y"));
+            this.simulation.setSource(path, value == Logic.ONE ? Logic.ZERO : Logic.ONE);
+        } else if (component.is(PrimitiveType.BUTTON)) {
+            this.simulation.setSource(path, Logic.ONE);
             this.pressedButton = Optional.of(path);
             this.mode = Mode.OPERATE;
+        } else {
+            return false;
         }
         redraw();
         return true;
     }
 
-    private void setSource(final String path, final Logic value) {
-        this.sourceValues.put(path, value);
-        this.simulation.ifPresent(s -> s.set(path, value));
-    }
-
     // ---- helpers ----
 
-    private void finishWire(final double x, final double y, final boolean cancelOnEmpty) {
+    /// Ends the wire being drawn at the pad, junction or wire under a point.
+    ///
+    /// @return `false` if there is none
+    private boolean connectWireAt(final double x, final double y) {
         final var start = this.wireStart.orElseThrow();
         final var end = this.editor.endpointAt(x, y);
         if (end.isPresent()) {
             finished(change(() -> this.editor.connect(start, List.copyOf(this.corners), end.get())));
-            return;
+            return true;
         }
         final var wire = this.editor.wireAt(x, y);
         if (wire.isPresent()) {
-            finished(change(() -> this.editor.connectToWire(start, List.copyOf(this.corners), wire.get(), x,
-                    y)));
-            return;
+            finished(change(() -> this.editor.connectToWire(start, List.copyOf(this.corners), wire.get(), x, y)));
+            return true;
         }
-        if (cancelOnEmpty) {
-            cancel();
-            return;
-        }
+        return false;
+    }
+
+    /// Fixes a corner of the wire being drawn, unless it is there already.
+    private void addCorner(final double x, final double y) {
         final var corner = new Point(snap(x), snap(y));
-        final var previous = this.corners.isEmpty() ? this.editor.position(start).orElse(corner)
+        final var previous = this.corners.isEmpty() ? this.editor.position(this.wireStart.orElseThrow()).orElse(corner)
                 : this.corners.getLast();
         if (!corner.equals(previous)) {
             this.corners.add(corner);
@@ -1083,32 +1036,10 @@ public final class BoardViewModel {
     }
 
     private void recompile() {
-        final var wasRunning = this.scheduler.map(Scheduler::isRunning).orElse(false);
         try {
-            final var result = new Compiler(this.library).compile(this.editor.project());
-            final var newSimulation = new Simulation(result.netlist(), this.seed.get());
-            this.sourceValues.keySet().removeIf(path -> result.netlist().primitives().stream()
-                    .noneMatch(p -> p instanceof Primitive.Source && p.path().equals(path)));
-            this.sourceValues.forEach(newSimulation::set);
-            this.analyzer.attach(Optional.of(result), Optional.of(newSimulation));
-            this.afterglow.ifPresent(Afterglow::detach);
-            this.afterglow = Optional.of(new Afterglow(result, newSimulation));
-            newSimulation.runUntil(newSimulation.time() + SETTLE_TICKS);
-            final var newScheduler = new Scheduler(newSimulation);
-            newScheduler.setTicksPerSecond(this.speed.get());
-            if (wasRunning) {
-                newScheduler.start(this.clock.getAsLong());
-            }
-            this.compilation = Optional.of(result);
-            this.simulation = Optional.of(newSimulation);
-            this.scheduler = Optional.of(newScheduler);
+            this.simulation.restart(new Compiler(this.library).compile(this.editor.project()), this.seed.get());
         } catch (final CompileException e) {
-            this.compilation = Optional.empty();
-            this.simulation = Optional.empty();
-            this.analyzer.attach(Optional.empty(), Optional.empty());
-            this.afterglow.ifPresent(Afterglow::detach);
-            this.afterglow = Optional.empty();
-            this.scheduler = Optional.empty();
+            this.simulation.stop();
             this.hint.set(Messages.format("compile." + e.problem().name(), e.arguments().toArray()));
         }
         updateSimulationStatus();
@@ -1117,11 +1048,22 @@ public final class BoardViewModel {
 
     private void updateSimulationStatus() {
         this.analyzer.frame();
-        final var isRunning = this.scheduler.map(Scheduler::isRunning).orElse(false);
-        this.running.set(isRunning);
-        this.simulationStatus.set(this.simulation.map(s -> Messages.format(
-                isRunning ? "status.running" : "status.paused", s.time() / (double) Simulation.TICKS_PER_SECOND,
-                s.netlist().primitives().size())).orElse(Messages.format("status.noSimulation")));
+        this.running.set(this.simulation.isRunning());
+        this.simulationStatus.set(this.simulation.simulation().map(s -> Messages.format(
+                this.running.get() ? "status.running" : "status.paused",
+                s.time() / (double) Simulation.TICKS_PER_SECOND, s.netlist().primitives().size()))
+                .orElse(Messages.format("status.noSimulation")));
+    }
+
+    /// Returns the selected component if no other component or junction is selected.
+    private Optional<Component> selectedComponent() {
+        return this.selectedIds.size() == 1
+                ? this.editor.circuit().component(this.selectedIds.iterator().next()) : Optional.empty();
+    }
+
+    /// Returns the selected component if nothing else is selected, not even a wire.
+    private Optional<Component> onlySelectedComponent() {
+        return this.selectedWires.isEmpty() ? selectedComponent() : Optional.empty();
     }
 
     private void selectOnly(final Set<String> ids, final Set<Wire> wires) {
@@ -1154,14 +1096,13 @@ public final class BoardViewModel {
     private void updateProperties() {
         this.properties.setEditable(!this.editor.isReadOnly());
         // the project is compared by identity: every change makes a new one
-        final var source = List.of(Set.copyOf(this.selectedIds), Set.copyOf(this.selectedWires));
-        if (this.editor.project() == this.propertiesProject && source.equals(this.propertiesSource)) {
+        final List<Set<?>> selection = List.of(Set.copyOf(this.selectedIds), Set.copyOf(this.selectedWires));
+        if (this.editor.project() == this.propertiesProject && selection.equals(this.propertiesSelection)) {
             return;
         }
         this.propertiesProject = this.editor.project();
-        this.propertiesSource = source;
-        final var component = this.selectedIds.size() == 1 && this.selectedWires.isEmpty()
-                ? this.editor.circuit().component(this.selectedIds.iterator().next()) : Optional.<Component>empty();
+        this.propertiesSelection = selection;
+        final var component = onlySelectedComponent();
         if (component.isEmpty()) {
             this.properties.showSelection(this.selectedIds.size() + this.selectedWires.size());
             return;
@@ -1179,25 +1120,26 @@ public final class BoardViewModel {
 
     /// Tells the content editor the address at the inputs of the selected ROM.
     private void updateCurrentAddress() {
-        final var rom = this.selectedIds.size() == 1 && this.selectedWires.isEmpty() && this.location.hasValues()
-                ? this.editor.circuit().component(this.selectedIds.iterator().next())
-                        .filter(c -> c.primitive().filter(PrimitiveType.ROM::equals).isPresent())
-                : Optional.<Component>empty();
-        var address = rom.isPresent() ? 0 : -1;
-        for (var bit = 0; rom.isPresent() && bit < Footprint.addressBits(rom.get()); bit++) {
-            final var value = value(new Endpoint.PinEnd(rom.get().id(), "A" + bit));
+        this.properties.rom().setCurrentAddress(onlySelectedComponent()
+                .filter(component -> component.is(PrimitiveType.ROM) && this.location.hasValues())
+                .map(this::addressOf).orElse(NO_ADDRESS));
+    }
+
+    /// Returns the address at the inputs of a ROM, or [#NO_ADDRESS] if one of them is unknown.
+    private int addressOf(final Component rom) {
+        var address = 0;
+        for (var bit = 0; bit < Footprint.addressBits(rom); bit++) {
+            final var value = value(new Endpoint.PinEnd(rom.id(), "A" + bit));
             if (value == Logic.UNKNOWN) {
-                address = -1;
-                break;
+                return NO_ADDRESS;
             }
             if (value == Logic.ONE) {
                 address |= 1 << bit;
             }
         }
-        this.properties.rom().setCurrentAddress(address);
+        return address;
     }
 
-    /// Makes a change that can be undone.
     /// Makes a change of the edited circuit and records it for undo; a library circuit is not changed.
     private Editor.Outcome change(final Supplier<Editor.Outcome> action) {
         if (this.editor.isReadOnly()) {
@@ -1207,14 +1149,14 @@ public final class BoardViewModel {
         return record(action);
     }
 
-    /// Makes a change and records it for undo.
-    private Editor.Outcome record(final Supplier<Editor.Outcome> action) {
+    /// Does something that may change the project and records it for undo if it did.
+    private <T> T record(final Supplier<T> action) {
         final var before = this.editor.project();
-        final var outcome = action.get();
-        if (outcome == Editor.Outcome.DONE && !before.equals(this.editor.project())) {
+        final var result = action.get();
+        if (!before.equals(this.editor.project())) {
             this.history.record(before);
         }
-        return outcome;
+        return result;
     }
 
     /// Tells whether the edited circuit belongs to the library and shows a hint then.
@@ -1228,14 +1170,7 @@ public final class BoardViewModel {
 
     /// Shows a project from the history.
     private void restore(final Project project) {
-        final var editorOn = resolve(project, this.location);
-        if (editorOn.isEmpty()) {
-            this.location = Location.main(project.main());
-        }
-        this.editor = editorOn.orElseGet(() -> new Editor(project, project.main(), this.library));
-        this.glassBoxes.clear();
-        this.mode = Mode.NONE;
-        selectOnly(Set.of(), Set.of());
+        show(project, this.location);
         setHint("status.ready");
         changed();
     }

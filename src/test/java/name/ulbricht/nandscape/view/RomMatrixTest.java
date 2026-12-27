@@ -3,13 +3,11 @@ package name.ulbricht.nandscape.view;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 
-import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 import name.ulbricht.nandscape.model.Endpoint;
 import name.ulbricht.nandscape.sim.Logic;
@@ -19,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// Tests the example "Digit on a dot matrix": in real time the afterglow shows the digit of the decade counter as a
 /// steady picture, while a paused simulation shows only the row that is switched on.
+@ExtendWith(EnglishLocale.class)
 class RomMatrixTest {
 
     private static final long MILLISECOND = 1_000_000L;
@@ -37,22 +36,10 @@ class RomMatrixTest {
             List.of("#####", "....#", "...#.", "..#..", ".#...", ".#...", ".#..."),
             List.of(".###.", "#...#", "#...#", ".###.", "#...#", "#...#", ".###."),
             List.of(".###.", "#...#", "#...#", ".####", "....#", "...#.", ".##.."));
-    private static Locale defaultLocale;
 
     private final AtomicLong clock = new AtomicLong(1_000 * MILLISECOND);
     private final MainViewModel viewModel = new MainViewModel(this.clock::get);
     private final BoardViewModel board = this.viewModel.board();
-
-    @BeforeAll
-    static void useEnglish() {
-        defaultLocale = Locale.getDefault();
-        Locale.setDefault(Locale.US);
-    }
-
-    @AfterAll
-    static void restoreLocale() {
-        Locale.setDefault(defaultLocale);
-    }
 
     /// Lets wall-clock time pass while the simulation runs in real time.
     private void run(final long nanos) {

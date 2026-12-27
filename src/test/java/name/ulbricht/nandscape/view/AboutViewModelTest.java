@@ -1,29 +1,15 @@
 package name.ulbricht.nandscape.view;
 
-import java.util.Locale;
 import java.util.Optional;
 
-import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
+@ExtendWith(EnglishLocale.class)
 class AboutViewModelTest {
-
-    private static Locale defaultLocale;
-
-    @BeforeAll
-    static void useEnglish() {
-        defaultLocale = Locale.getDefault();
-        Locale.setDefault(Locale.US);
-    }
-
-    @AfterAll
-    static void restoreLocale() {
-        Locale.setDefault(defaultLocale);
-    }
 
     @Test
     void showsTheVersionsItIsGiven() {

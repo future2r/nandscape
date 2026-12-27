@@ -49,6 +49,12 @@ final class RomContentView extends FlowPane {
     }
 
     private void build() {
+        buildGrid();
+        buildList();
+        markCurrent();
+    }
+
+    private void buildGrid() {
         this.grid.getChildren().clear();
         final var columns = this.viewModel.dataBitsProperty().get();
         for (var row = 0; row < this.viewModel.rows(); row++) {
@@ -64,29 +70,34 @@ final class RomContentView extends FlowPane {
         }
         this.grid.setVisible(this.viewModel.rows() > 0);
         this.grid.setManaged(this.grid.isVisible());
+    }
 
+    private void buildList() {
         this.list.getChildren().clear();
         this.rows.clear();
         for (final int address : this.viewModel.listed()) {
             final var label = new Label(this.viewModel.addressText(address) + ":");
             label.getStyleClass().add("rom-address");
-            final var field = new TextField(this.viewModel.wordText(address));
-            field.getStyleClass().add("rom-word");
-            field.setPrefColumnCount(this.viewModel.hexProperty().get() ? 2 : this.viewModel.dataBitsProperty().get());
-            field.setTextFormatter(new TextFormatter<String>(
-                    change -> this.viewModel.accepts(change.getControlNewText()) ? change : null));
-            field.setOnAction(_ -> enter(address, field));
-            field.focusedProperty().subscribe(focused -> {
-                if (!focused) {
-                    enter(address, field);
-                }
-            });
-            final var row = new HBox(label, field);
+            final var row = new HBox(label, wordField(address));
             row.getStyleClass().add("rom-row");
             this.rows.put(address, row);
             this.list.getChildren().add(row);
         }
-        markCurrent();
+    }
+
+    private TextField wordField(final int address) {
+        final var field = new TextField(this.viewModel.wordText(address));
+        field.getStyleClass().add("rom-word");
+        field.setPrefColumnCount(this.viewModel.hexProperty().get() ? 2 : this.viewModel.dataBitsProperty().get());
+        field.setTextFormatter(new TextFormatter<String>(
+                change -> this.viewModel.accepts(change.getControlNewText()) ? change : null));
+        field.setOnAction(_ -> enter(address, field));
+        field.focusedProperty().subscribe(focused -> {
+            if (!focused) {
+                enter(address, field);
+            }
+        });
+        return field;
     }
 
     private void enter(final int address, final TextField field) {

@@ -177,64 +177,72 @@ public final class AnalyzerView extends Region {
         }
         g.setFont(Font.font(FONT_SIZE));
         g.setTextBaseline(VPos.CENTER);
-        final var traces = traceWidth();
-        final var perPixel = this.viewModel.ticksPerPixel();
-        final var end = this.viewModel.end(traces);
-        final var start = end - Math.round(traces * perPixel);
-        // nothing is drawn before the recording
-        final var from = Math.min(end, Math.max(start, this.viewModel.recordingStart()));
-        final var rows = this.viewModel.rows();
-        if (rows.isEmpty()) {
+        if (this.viewModel.rows().isEmpty()) {
             g.setFill(this.textColor.getValue());
             g.setTextAlign(TextAlignment.LEFT);
             g.fillText(Messages.format("analyzer.empty"), 8, height / 2);
             return;
         }
-        drawAxis(g, start, perPixel, traces, height);
+        final var span = visibleSpan();
+        drawAxis(g, span, height);
+        drawRows(g, span, width, height);
+        drawTrigger(g, span, height);
+        drawCursor(g, span, height);
+    }
+
+    private Span visibleSpan() {
+        final var width = traceWidth();
+        final var perPixel = this.viewModel.ticksPerPixel();
+        final var end = this.viewModel.end(width);
+        final var start = end - Math.round(width * perPixel);
+        return new Span(start, Math.min(end, Math.max(start, this.viewModel.recordingStart())), end, perPixel);
+    }
+
+    private void drawRows(final GraphicsContext g, final Span span, final double width, final double height) {
         g.save();
         g.beginPath();
         g.rect(0, 0, width, height - AXIS_HEIGHT);
         g.clip();
+        final var rows = this.viewModel.rows();
         for (var index = 0; index < rows.size(); index++) {
             final var row = rows.get(index);
-            final var bottom = TOP + (index + 1) * ROW_HEIGHT - (ROW_HEIGHT - TRACE_HEIGHT) / 2;
+            final var bottom = traceBottom(index);
             g.setFill(this.textColor.getValue());
             g.setTextAlign(TextAlignment.LEFT);
             g.fillText(row.label(), 6, bottom - TRACE_HEIGHT / 2, LABEL_WIDTH - 12);
             g.save();
             g.beginPath();
-            g.rect(LABEL_WIDTH, 0, traces, height);
+            g.rect(LABEL_WIDTH, 0, traceWidth(), height);
             g.clip();
             if (row.group()) {
-                drawGroup(g, row, start, from, end, perPixel, bottom);
+                drawGroup(g, row, span, bottom);
             } else {
-                drawTrace(g, row, start, from, end, perPixel, bottom);
+                drawTrace(g, row, span, bottom);
             }
             g.restore();
         }
         g.restore();
-        drawMarks(g, start, perPixel, height);
     }
 
-    private double x(final long tick, final long start, final double perPixel) {
-        return LABEL_WIDTH + (tick - start) / perPixel;
+    /// Returns the y coordinate of the low level in a row.
+    private static double traceBottom(final int row) {
+        return TOP + (row + 1) * ROW_HEIGHT - (ROW_HEIGHT - TRACE_HEIGHT) / 2;
     }
 
-    private void drawAxis(final GraphicsContext g, final long start, final double perPixel, final double traces,
-            final double height) {
-        final var step = gridStep(perPixel);
+    private void drawAxis(final GraphicsContext g, final Span span, final double height) {
+        final var step = gridStep(span.perPixel());
         g.setStroke(this.gridColor.getValue());
         g.setFill(this.textColor.getValue());
         g.setLineWidth(1);
         g.setTextAlign(TextAlignment.CENTER);
-        for (var tick = Math.max(0, Math.floorDiv(start, step) * step); tick <= start + traces * perPixel;
-                tick += step) {
-            final var x = Math.round(x(tick, start, perPixel)) + 0.5;
-            if (x < LABEL_WIDTH) {
-                continue;
+        final var first = Math.max(0, Math.floorDiv(span.start(), step) * step);
+        final var last = span.start() + traceWidth() * span.perPixel();
+        for (var tick = first; tick <= last; tick += step) {
+            final var x = Math.round(span.x(tick)) + 0.5;
+            if (x >= LABEL_WIDTH) {
+                g.strokeLine(x, 0, x, height - AXIS_HEIGHT);
+                g.fillText(AnalyzerViewModel.formatTime(tick), x, height - AXIS_HEIGHT / 2);
             }
-            g.strokeLine(x, 0, x, height - AXIS_HEIGHT);
-            g.fillText(AnalyzerViewModel.formatTime(tick), x, height - AXIS_HEIGHT / 2);
         }
         g.strokeLine(LABEL_WIDTH + 0.5, 0, LABEL_WIDTH + 0.5, height);
     }
@@ -254,15 +262,14 @@ public final class AnalyzerView extends Region {
         }
     }
 
-    private void drawTrace(final GraphicsContext g, final AnalyzerViewModel.Row row, final long start,
-            final long from, final long end, final double perPixel, final double bottom) {
-        final var changes = this.viewModel.changes(row, from, end, resolution(perPixel));
+    private void drawTrace(final GraphicsContext g, final AnalyzerViewModel.Row row, final Span span,
+            final double bottom) {
+        final var changes = this.viewModel.changes(row, span.from(), span.end(), span.resolution());
         g.setLineWidth(2);
         for (var index = 0; index < changes.size(); index++) {
             final var change = changes.get(index);
-            final var x1 = x(change.tick(), start, perPixel);
-            final var x2 = index + 1 < changes.size() ? x(changes.get(index + 1).tick(), start, perPixel)
-                    : x(end, start, perPixel);
+            final var x1 = span.x(change.tick());
+            final var x2 = span.x(index + 1 < changes.size() ? changes.get(index + 1).tick() : span.end());
             final var value = change.value();
             if (value == Logic.UNKNOWN) {
                 g.setFill(color(this.unknownColor).deriveColor(0, 1, 1, 0.3));
@@ -283,17 +290,17 @@ public final class AnalyzerView extends Region {
         }
     }
 
-    private void drawGroup(final GraphicsContext g, final AnalyzerViewModel.Row row, final long start,
-            final long from, final long end, final double perPixel, final double bottom) {
-        final var stretches = this.viewModel.stretches(row, from, end, resolution(perPixel));
+    private void drawGroup(final GraphicsContext g, final AnalyzerViewModel.Row row, final Span span,
+            final double bottom) {
+        final var stretches = this.viewModel.stretches(row, span.from(), span.end(), span.resolution());
         final var middle = bottom - TRACE_HEIGHT / 2;
         g.setLineWidth(1.2);
         g.setTextAlign(TextAlignment.CENTER);
         for (var index = 0; index < stretches.size(); index++) {
             final var stretch = stretches.get(index);
-            final var x1 = x(stretch.tick(), start, perPixel) + 1;
-            final var x2 = (index + 1 < stretches.size() ? x(stretches.get(index + 1).tick(), start, perPixel)
-                    : x(end, start, perPixel) + SLANT) - 1;
+            final var x1 = span.x(stretch.tick()) + 1;
+            final var x2 = (index + 1 < stretches.size() ? span.x(stretches.get(index + 1).tick())
+                    : span.x(span.end()) + SLANT) - 1;
             if (stretch.busy()) {
                 g.setFill(this.groupColor.getValue());
                 g.fillRect(x1 - 1, bottom - TRACE_HEIGHT, Math.max(1, x2 - x1 + 1), TRACE_HEIGHT);
@@ -314,44 +321,63 @@ public final class AnalyzerView extends Region {
         }
     }
 
-    /// Returns the ticks of a pixel, the finest time worth drawing.
-    private static long resolution(final double perPixel) {
-        return Math.max(1, (long) Math.ceil(perPixel));
+    private void drawTrigger(final GraphicsContext g, final Span span, final double height) {
+        this.viewModel.triggerTime().ifPresent(time -> {
+            if (span.x(time) >= LABEL_WIDTH) {
+                drawMark(g, span.x(time), height, this.triggerColor);
+            }
+        });
     }
 
-    private void drawMarks(final GraphicsContext g, final long start, final double perPixel, final double height) {
-        final var trigger = this.viewModel.triggerTime();
+    /// Draws the cursor with its time and the values of the rows there.
+    private void drawCursor(final GraphicsContext g, final Span span, final double height) {
+        final var cursor = this.viewModel.cursor();
+        if (cursor.isEmpty() || span.x(cursor.getAsLong()) < LABEL_WIDTH) {
+            return;
+        }
+        final var time = cursor.getAsLong();
+        final var x = span.x(time);
+        drawMark(g, x, height, this.cursorColor);
+        g.setFill(this.cursorColor.getValue());
+        g.setTextAlign(TextAlignment.LEFT);
+        g.fillText(AnalyzerViewModel.formatTime(time), x + 4, TOP / 2 + FONT_SIZE / 2);
+        final var rows = this.viewModel.rows();
+        for (var index = 0; index < rows.size(); index++) {
+            g.fillText(this.viewModel.valueText(rows.get(index), time), x + 4,
+                    traceBottom(index) + (ROW_HEIGHT - TRACE_HEIGHT) / 4);
+        }
+    }
+
+    /// Draws a dashed vertical line across the rows.
+    private static void drawMark(final GraphicsContext g, final double x, final double height,
+            final StyleableProperty<Paint> color) {
         g.setLineWidth(1);
         g.setLineDashes(4, 3);
-        if (trigger.isPresent()) {
-            final var x = x(trigger.getAsLong(), start, perPixel);
-            if (x >= LABEL_WIDTH) {
-                g.setStroke(this.triggerColor.getValue());
-                g.strokeLine(x, 0, x, height - AXIS_HEIGHT);
-            }
-        }
-        final var cursor = this.viewModel.cursor();
-        if (cursor.isPresent()) {
-            final var x = x(cursor.getAsLong(), start, perPixel);
-            if (x >= LABEL_WIDTH) {
-                g.setStroke(this.cursorColor.getValue());
-                g.strokeLine(x, 0, x, height - AXIS_HEIGHT);
-                g.setLineDashes();
-                g.setFill(this.cursorColor.getValue());
-                g.setTextAlign(TextAlignment.LEFT);
-                g.fillText(AnalyzerViewModel.formatTime(cursor.getAsLong()), x + 4, TOP / 2 + FONT_SIZE / 2);
-                final var rows = this.viewModel.rows();
-                for (var index = 0; index < rows.size(); index++) {
-                    final var bottom = TOP + (index + 1) * ROW_HEIGHT - (ROW_HEIGHT - TRACE_HEIGHT) / 2;
-                    g.fillText(this.viewModel.valueText(rows.get(index), cursor.getAsLong()), x + 4,
-                            bottom + (ROW_HEIGHT - TRACE_HEIGHT) / 4);
-                }
-            }
-        }
+        g.setStroke(color.getValue());
+        g.strokeLine(x, 0, x, height - AXIS_HEIGHT);
         g.setLineDashes();
     }
 
     private static Color color(final StyleableProperty<Paint> property) {
         return property.getValue() instanceof final Color color ? color : Color.GRAY;
+    }
+
+    /// The time the traces show.
+    ///
+    /// @param start    the time at the left edge
+    /// @param from     the time from which on there is something to draw: `start`, or later if the recording begins
+    ///                 later
+    /// @param end      the time at the right edge
+    /// @param perPixel the ticks of a pixel
+    private record Span(long start, long from, long end, double perPixel) {
+
+        double x(final long tick) {
+            return LABEL_WIDTH + (tick - this.start) / this.perPixel;
+        }
+
+        /// Returns the ticks of a pixel, rounded up: the finest time worth drawing.
+        long resolution() {
+            return Math.max(1, (long) Math.ceil(this.perPixel));
+        }
     }
 }

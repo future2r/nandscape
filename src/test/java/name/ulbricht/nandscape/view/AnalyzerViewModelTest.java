@@ -2,12 +2,10 @@ package name.ulbricht.nandscape.view;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.concurrent.atomic.AtomicLong;
 
-import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 import name.ulbricht.nandscape.sim.Logic;
 
@@ -17,25 +15,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// Tests the logic analyzer with the example "Counter with display", whose probes show the clock and the four
 /// outputs of the counter, the outputs also as the group `count`.
+@ExtendWith(EnglishLocale.class)
 class AnalyzerViewModelTest {
 
     private static final double WIDTH = 1000;
-    private static Locale defaultLocale;
 
     private final AtomicLong clock = new AtomicLong(1_000_000_000L);
     private final MainViewModel viewModel = new MainViewModel(this.clock::get);
     private final AnalyzerViewModel analyzer = this.viewModel.board().analyzer();
-
-    @BeforeAll
-    static void useEnglish() {
-        defaultLocale = Locale.getDefault();
-        Locale.setDefault(Locale.US);
-    }
-
-    @AfterAll
-    static void restoreLocale() {
-        Locale.setDefault(defaultLocale);
-    }
 
     AnalyzerViewModelTest() {
         this.viewModel.openExample("counter-with-display");

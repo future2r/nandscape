@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
 <?import javafx.scene.control.Button?>
-<?import javafx.scene.control.CheckBox?>
 <?import javafx.scene.control.CheckMenuItem?>
 <?import javafx.scene.control.ChoiceBox?>
 <?import javafx.scene.control.Label?>
@@ -13,7 +12,6 @@
 <?import javafx.scene.control.Separator?>
 <?import javafx.scene.control.SeparatorMenuItem?>
 <?import javafx.scene.control.TabPane?>
-<?import javafx.scene.control.TextField?>
 <?import javafx.scene.control.TitledPane?>
 <?import javafx.scene.control.ToggleButton?>
 <?import javafx.scene.control.ToggleGroup?>
@@ -209,85 +207,7 @@
     </left>
 
     <right>
-        <ScrollPane fitToWidth="true" styleClass="properties-scroll" prefWidth="240">
-            <VBox styleClass="properties">
-                <Label fx:id="propertiesHeading" styleClass="properties-heading" wrapText="true" />
-                <Label fx:id="propertiesDetails" wrapText="true" />
-                <VBox fx:id="inputsRow" styleClass="property-row">
-                    <Label text="%properties.inputs" />
-                    <ChoiceBox fx:id="inputsChoice" />
-                </VBox>
-                <VBox fx:id="delayRow" styleClass="property-row">
-                    <Label text="%properties.delay" />
-                    <TextField fx:id="delayField" />
-                </VBox>
-                <VBox fx:id="initialRow" styleClass="property-row">
-                    <CheckBox fx:id="initialCheck" text="%properties.initial" />
-                </VBox>
-                <VBox fx:id="frequencyRow" styleClass="property-row">
-                    <Label text="%properties.frequency" />
-                    <TextField fx:id="frequencyField" />
-                </VBox>
-                <VBox fx:id="valueRow" styleClass="property-row">
-                    <CheckBox fx:id="valueCheck" text="%properties.value" />
-                </VBox>
-                <VBox fx:id="colorRow" styleClass="property-row">
-                    <Label text="%properties.color" />
-                    <ChoiceBox fx:id="colorChoice" maxWidth="Infinity" />
-                </VBox>
-                <VBox fx:id="nameRow" styleClass="property-row">
-                    <Label text="%properties.name" />
-                    <TextField fx:id="nameField" />
-                </VBox>
-                <VBox fx:id="lampsRow" styleClass="property-row">
-                    <Label text="%properties.lamps" />
-                    <TextField fx:id="lampsField" />
-                </VBox>
-                <VBox fx:id="groupRow" styleClass="property-row">
-                    <Label text="%properties.group" />
-                    <TextField fx:id="groupField" />
-                </VBox>
-                <VBox fx:id="bitRow" styleClass="property-row">
-                    <Label text="%properties.bit" />
-                    <TextField fx:id="bitField" />
-                </VBox>
-                <VBox fx:id="textRow" styleClass="property-row">
-                    <Label text="%properties.text" />
-                    <TextField fx:id="textField" />
-                </VBox>
-                <VBox fx:id="sizeRow" styleClass="property-row">
-                    <Label text="%properties.size" />
-                    <ChoiceBox fx:id="sizeChoice" maxWidth="Infinity" />
-                </VBox>
-                <VBox fx:id="addressBitsRow" styleClass="property-row">
-                    <Label text="%properties.addressBits" />
-                    <ChoiceBox fx:id="addressBitsChoice" />
-                </VBox>
-                <VBox fx:id="dataBitsRow" styleClass="property-row">
-                    <Label text="%properties.dataBits" />
-                    <ChoiceBox fx:id="dataBitsChoice" />
-                </VBox>
-                <VBox fx:id="contentRow" styleClass="property-row">
-                    <Label text="%properties.content" />
-                    <ChoiceBox fx:id="romViewChoice" maxWidth="Infinity" />
-                    <HBox fx:id="romBaseBox" styleClass="rom-base">
-                        <Label text="%properties.content.base" />
-                        <ChoiceBox fx:id="romBaseChoice" />
-                    </HBox>
-                    <VBox fx:id="romContentPane" />
-                    <HBox styleClass="rom-format">
-                        <fx:define>
-                            <ToggleGroup fx:id="romFormatGroup" />
-                        </fx:define>
-                        <ToggleButton fx:id="romHexButton" text="%properties.content.hex"
-                            toggleGroup="$romFormatGroup" />
-                        <ToggleButton fx:id="romBinaryButton" text="%properties.content.binary"
-                            toggleGroup="$romFormatGroup" />
-                    </HBox>
-                    <Label text="%properties.content.hint" wrapText="true" styleClass="property-hint" />
-                </VBox>
-            </VBox>
-        </ScrollPane>
+        <fx:include fx:id="propertiesPanel" source="PropertiesPanel.fxml" />
     </right>
 
     <center>
@@ -305,41 +225,7 @@
                 <HBox fx:id="breadcrumbs" styleClass="breadcrumbs" />
             </HBox>
             <StackPane fx:id="board" styleClass="board" VBox.vgrow="ALWAYS" />
-            <VBox fx:id="analyzerPanel" styleClass="analyzer-panel">
-                <HBox styleClass="analyzer-bar">
-                    <Label text="%analyzer.title" styleClass="analyzer-title" />
-                    <Button text="%analyzer.zoomIn" onAction="#handleAnalyzerZoomIn">
-                        <tooltip>
-                            <Tooltip text="%analyzer.zoomIn.tip" />
-                        </tooltip>
-                    </Button>
-                    <Button text="%analyzer.zoomOut" onAction="#handleAnalyzerZoomOut">
-                        <tooltip>
-                            <Tooltip text="%analyzer.zoomOut.tip" />
-                        </tooltip>
-                    </Button>
-                    <Button fx:id="analyzerFollowButton" text="%analyzer.follow" onAction="#handleAnalyzerFollow">
-                        <tooltip>
-                            <Tooltip text="%analyzer.follow.tip" />
-                        </tooltip>
-                    </Button>
-                    <Separator orientation="VERTICAL" />
-                    <Label text="%analyzer.trigger" />
-                    <ChoiceBox fx:id="triggerProbeChoice" />
-                    <Label text="%analyzer.triggerValue" />
-                    <ChoiceBox fx:id="triggerValueChoice" />
-                    <ToggleButton fx:id="armButton" text="%analyzer.arm" onAction="#handleArm" />
-                    <Region HBox.hgrow="ALWAYS" />
-                    <Label text="%analyzer.capacity" />
-                    <ChoiceBox fx:id="capacityChoice">
-                        <tooltip>
-                            <Tooltip text="%analyzer.capacity.tip" />
-                        </tooltip>
-                    </ChoiceBox>
-                </HBox>
-                <ScrollPane fx:id="analyzerScroll" styleClass="analyzer-scroll" fitToWidth="true" fitToHeight="true"
-                    hbarPolicy="NEVER" VBox.vgrow="ALWAYS" />
-            </VBox>
+            <fx:include fx:id="analyzerPanel" source="AnalyzerPanel.fxml" />
         </VBox>
     </center>
 

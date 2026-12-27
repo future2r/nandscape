@@ -153,20 +153,12 @@ public record Footprint(int width, int height, List<Pad> pads) {
             case POWER_ON_RESET -> new Footprint(4, 2, List.of(new Pad("Y", 4, 1, true)));
             case TRAFFIC_LIGHT -> {
                 final var lamps = type.inputs(lamps(component));
-                final var pads = new ArrayList<Pad>();
-                for (var index = 0; index < lamps.size(); index++) {
-                    pads.add(new Pad(lamps.get(index), 0, 1 + PITCH * index, false));
-                }
-                yield new Footprint(4, PITCH * lamps.size(), pads);
+                yield new Footprint(4, PITCH * lamps.size(), inputPads(lamps, PITCH));
             }
             case OUTPUT_PIN -> new Footprint(4, 2, List.of(new Pad("A", 0, 1, false)));
             case SEVEN_SEGMENT -> {
                 final var inputs = type.inputs(0);
-                final var pads = new ArrayList<Pad>();
-                for (var index = 0; index < inputs.size(); index++) {
-                    pads.add(new Pad(inputs.get(index), 0, 1 + index, false));
-                }
-                yield new Footprint(6, inputs.size() + 1, pads);
+                yield new Footprint(6, inputs.size() + 1, inputPads(inputs, 1));
             }
             case ROM -> {
                 final var inputs = type.inputs(addressBits(component));
@@ -177,18 +169,23 @@ public record Footprint(int width, int height, List<Pad> pads) {
             case DOT_MATRIX -> {
                 final var columns = matrixColumns(component);
                 final var inputs = type.inputs(columns);
-                final var pads = new ArrayList<Pad>();
-                for (var index = 0; index < inputs.size(); index++) {
-                    pads.add(new Pad(inputs.get(index), 0, 1 + index, false));
-                }
                 yield new Footprint(columns == LARGE_MATRIX ? LARGE_MATRIX_WIDTH : SMALL_MATRIX_WIDTH,
-                        inputs.size() + 1, pads);
+                        inputs.size() + 1, inputPads(inputs, 1));
             }
             case NOTE -> {
                 final var text = component.property("text").orElse("");
                 yield new Footprint(Math.max(2, (int) Math.ceil(text.length() * 0.6) + 1), 2, List.of());
             }
         };
+    }
+
+    /// Places inputs on the left, from the top down.
+    private static List<Pad> inputPads(final List<String> inputs, final int distance) {
+        final var pads = new ArrayList<Pad>();
+        for (var index = 0; index < inputs.size(); index++) {
+            pads.add(new Pad(inputs.get(index), 0, 1 + distance * index, false));
+        }
+        return pads;
     }
 
     /// Places inputs on the left and outputs on the right, both centered in the height.

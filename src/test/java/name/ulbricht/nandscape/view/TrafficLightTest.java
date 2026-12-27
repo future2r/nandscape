@@ -2,12 +2,10 @@ package name.ulbricht.nandscape.view;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.concurrent.atomic.AtomicLong;
 
-import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 import name.ulbricht.nandscape.model.Endpoint;
 import name.ulbricht.nandscape.sim.Logic;
@@ -19,27 +17,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /// Tests the examples of the traffic light: the pedestrian light runs its sequence on request, and the analyzer
 /// shows the glitch at the transition from state 3 to 4 in the first two glitch examples, while the output register
 /// of the third keeps it from the lights.
+@ExtendWith(EnglishLocale.class)
 class TrafficLightTest {
 
     /// The longest pulse that counts as a glitch: far shorter than a clock period.
     private static final long GLITCH = 1_000;
-    private static Locale defaultLocale;
 
     private final AtomicLong clock = new AtomicLong(1_000_000_000L);
     private final MainViewModel viewModel = new MainViewModel(this.clock::get);
     private final BoardViewModel board = this.viewModel.board();
     private final AnalyzerViewModel analyzer = this.board.analyzer();
-
-    @BeforeAll
-    static void useEnglish() {
-        defaultLocale = Locale.getDefault();
-        Locale.setDefault(Locale.US);
-    }
-
-    @AfterAll
-    static void restoreLocale() {
-        Locale.setDefault(defaultLocale);
-    }
 
     /// Returns the lamps that are lit: cars R, Y, G, then pedestrians R, G.
     private String lights() {

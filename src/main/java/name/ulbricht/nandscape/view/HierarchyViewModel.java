@@ -152,26 +152,36 @@ public final class HierarchyViewModel {
         this.shownLocation = location;
         if (projectChanged) {
             final var main = Location.main(project.main());
-            final var kept = new ArrayList<Location>();
-            kept.add(main);
-            this.tabs.stream().filter(t -> !t.equals(main) && this.board.exists(t)).forEach(kept::add);
-            if (!kept.contains(location)) {
-                kept.add(location);
-            }
-            if (!kept.equals(this.tabs)) {
-                this.tabs.setAll(kept);
-            }
+            updateTabs(main, location);
             this.tree.set(node(project, main, project.main(), 0));
-            final var circuits = project.circuits().stream().filter(c -> !c.id().equals(project.main()))
-                    .map(c -> new ProjectCircuit(c.id(), c.name())).toList();
-            if (!circuits.equals(this.projectCircuits)) {
-                this.projectCircuits.setAll(circuits);
-            }
+            updateProjectCircuits(project);
         } else if (!this.tabs.contains(location)) {
             this.tabs.add(location);
         }
         this.current.set(location);
         this.breadcrumbs.setAll(crumbs(project, location));
+    }
+
+    /// Drops the tabs of circuits that no longer exist.
+    private void updateTabs(final Location main, final Location shown) {
+        final var kept = new ArrayList<Location>();
+        kept.add(main);
+        this.tabs.stream().filter(tab -> !tab.equals(main) && this.board.exists(tab)).forEach(kept::add);
+        if (!kept.contains(shown)) {
+            kept.add(shown);
+        }
+        if (!kept.equals(this.tabs)) {
+            this.tabs.setAll(kept);
+        }
+    }
+
+    private void updateProjectCircuits(final Project project) {
+        final var circuits = project.circuits().stream()
+                .filter(circuit -> !circuit.id().equals(project.main()))
+                .map(circuit -> new ProjectCircuit(circuit.id(), circuit.name())).toList();
+        if (!circuits.equals(this.projectCircuits)) {
+            this.projectCircuits.setAll(circuits);
+        }
     }
 
     private Node node(final Project project, final Location location, final String label, final int depth) {
