@@ -252,10 +252,23 @@ public final class Simulation {
     /// @param value the new value
     /// @throws IllegalArgumentException if the primitive is not a source
     public void set(final String path, final Logic value) {
+        set(path, value, this.time);
+    }
+
+    /// Sets the value of a source at a later simulation time.
+    ///
+    /// @param path  the path of the source
+    /// @param value the new value
+    /// @param tick  when the change takes effect, not before the current simulation time
+    /// @throws IllegalArgumentException if the primitive is not a source or the time has passed
+    public void set(final String path, final Logic value, final long tick) {
         if (!(this.netlist.primitive(path) instanceof final Primitive.Source source)) {
             throw new IllegalArgumentException(path + " is not a source");
         }
-        set(source, value);
+        if (tick < this.time) {
+            throw new IllegalArgumentException("Tick " + tick + " has passed");
+        }
+        schedule(tick, Kind.INPUT, indexOf(source), value);
     }
 
     /// Processes every event up to a point in time and moves the time there.

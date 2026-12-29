@@ -691,6 +691,16 @@ public final class LibraryGenerator {
                 .part("d1", "led", 2, 4).part("d2", "led", 2, 10, "color", "green")
                 .net("sw1.Y", "u1.A").net("sw2.Y", "u2.B")
                 .net("u1.Y", "d1.A", "~u2.A").net("u2.Y", "d2.A", "~u1.B"));
+        all.add(new Def("xor-from-nand", "XOR from four NAND")
+                .part("t1", "note", 0, 0, "text", "A").part("sw1", "switch", 0, 3)
+                .part("t2", "note", 0, 8, "text", "B").part("sw2", "switch", 0, 11)
+                .part("u1", "nand", 1, 6).part("u2", "nand", 2, 3).part("u3", "nand", 2, 9)
+                .part("u4", "nand", 3, 6).part("u5", "xor", 1, 15)
+                .part("t3", "note", 4, 4, "text", "4 NAND").part("d1", "led", 4, 7)
+                .part("t4", "note", 4, 13, "text", "XOR").part("d2", "led", 4, 16, "color", "green")
+                .net("sw1.Y", "u1.A", "u2.A", "u5.A").net("sw2.Y", "u1.B", "u3.B", "u5.B")
+                .net("u1.Y", "u2.B", "u3.A").net("u2.Y", "u4.A").net("u3.Y", "u4.B")
+                .net("u4.Y", "d1.A").net("u5.Y", "d2.A"));
         final var adder = new Def("adder-with-switches", "4-bit adder with switches and LEDs");
         final String[] inputs = {"A0", "A1", "A2", "A3", "B0", "B1", "B2", "B3"};
         for (var i = 0; i < 8; i++) {
@@ -705,12 +715,173 @@ public final class LibraryGenerator {
             adder.net("x1." + outputs[i], "d" + (i + 1) + ".A");
         }
         all.add(adder);
+        all.add(adderSubtractor());
+        all.add(hexDisplay());
+        all.add(hexDisplayRom());
+        all.add(shiftRegister());
         all.add(trafficLight());
+        all.add(dice());
+        all.add(staircaseLight());
+        all.add(combinationLock());
         all.add(glitch("glitch-ripple", "Glitch 1: ripple counter", false, false));
         all.add(glitch("glitch-synchronous", "Glitch 2: synchronous counter", true, false));
         all.add(glitch("glitch-register", "Glitch 3: output register", true, true));
         all.add(romMatrix());
         return all;
+    }
+
+    /// The segments a to g of the hexadecimal digits as sums of products; 1 is the lowest bit of the number, 4 the
+    /// highest.
+    static final String[] SEGMENTS = {
+        "2 & 3 | 2 & !4 | 4 & !1 | !1 & !3 | 1 & 3 & !4 | 4 & !2 & !3",
+        "!1 & !3 | !3 & !4 | 1 & 2 & !4 | 1 & 4 & !2 | !1 & !2 & !4",
+        "1 & !2 | 1 & !4 | 3 & !4 | 4 & !3 | !2 & !4",
+        "4 & !2 | 1 & 2 & !3 | 1 & 3 & !2 | 2 & 3 & !1 | !1 & !3 & !4",
+        "2 & 4 | 3 & 4 | 2 & !1 | !1 & !3",
+        "2 & 4 | 3 & !1 | 4 & !3 | !1 & !2 | 3 & !2 & !4",
+        "1 & 4 | 2 & !1 | 2 & !3 | 4 & !3 | 3 & !2 & !4"};
+
+    /// A hexadecimal digit on a 7-segment display, decoded with NOT and with AND and OR of two inputs only. Every
+    /// segment is a block of its own: one AND per product, a second one behind it for the third factor, and a tree of
+    /// ORs. The blocks of a to c stand on the left, those of d to g on the right.
+    static Def hexDisplay() {
+        final var def = new Def("hex-display", "Hexadecimal digit from NOT, AND and OR");
+        final var literals = new LinkedHashMap<String, List<String>>();
+        for (var bit = 1; bit <= 4; bit++) {
+            final var y = 6 * (bit - 1);
+            def.part("t" + bit, "note", 0, y + 1, "text", "Bit " + bit).part("sw" + bit, "switch", 0, y + 4)
+                    .part("n" + bit, "not", 1, y + 6);
+            literals.put(String.valueOf(bit), new ArrayList<>(List.of("n" + bit + ".A")));
+            literals.put("!" + bit, new ArrayList<>());
+        }
+        record Term(String output, int row) {
+        }
+        // the rows above the blocks carry the inputs and their inverses to the right
+        final var top = 30;
+        var gate = 1;
+        var y = top;
+        for (var s = 0; s < SEGMENTS.length; s++) {
+            final var segment = "abcdefg".charAt(s);
+            final var right = s >= 3;
+            final var col = right ? 7 : 2;
+            if (s == 3) {
+                y = top;
+            }
+            def.part("t" + segment, "note", col + 2, y, "text", "Segment " + segment);
+            var terms = new ArrayList<Term>();
+            for (final var product : SEGMENTS[s].split(" \\| ")) {
+                final var factors = product.split(" & ");
+                var id = "u" + gate++;
+                def.part(id, "and", col, y);
+                literals.get(factors[0]).add(id + ".A");
+                literals.get(factors[1]).add(id + ".B");
+                if (factors.length == 3) {
+                    final var second = "u" + gate++;
+                    def.part(second, "and", col + 1, y + 1).net(id + ".Y", second + ".A");
+                    literals.get(factors[2]).add(second + ".B");
+                    id = second;
+                }
+                terms.add(new Term(id + ".Y", y + factors.length));
+                y += 6;
+            }
+            for (var level = col + 2; terms.size() > 1; level++) {
+                final var sums = new ArrayList<Term>();
+                for (var i = 0; i + 1 < terms.size(); i += 2) {
+                    final var id = "u" + gate++;
+                    final var row = (terms.get(i).row() + terms.get(i + 1).row()) / 2;
+                    def.part(id, "or", level, row - 2)
+                            .net(terms.get(i).output(), id + ".A").net(terms.get(i + 1).output(), id + ".B");
+                    sums.add(new Term(id + ".Y", row));
+                }
+                if (terms.size() % 2 == 1) {
+                    sums.add(terms.getLast());
+                }
+                terms = sums;
+            }
+            def.net(terms.getFirst().output(), (right ? "" : "~") + "ds1." + segment);
+            y += 2;
+        }
+        def.part("k1", "constant", 11, 19).part("ds1", "seven-segment", 12, 12).net("k1.Y", "ds1.dp");
+        for (var bit = 1; bit <= 4; bit++) {
+            def.net("sw" + bit + ".Y", literals.get(String.valueOf(bit)).toArray(String[]::new))
+                    .net("n" + bit + ".Y", literals.get("!" + bit).toArray(String[]::new));
+        }
+        return def;
+    }
+
+    /// The hexadecimal digits in a ROM: the word at the address of the number holds the segments, a in bit 0.
+    static Def hexDisplayRom() {
+        final int[] digits = {0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F, 0x77, 0x7C, 0x39, 0x5E, 0x79,
+            0x71};
+        var content = RomContent.EMPTY;
+        for (var number = 0; number < digits.length; number++) {
+            content = content.with(number, digits[number]);
+        }
+        final var def = new Def("hex-display-rom", "Hexadecimal digit from a ROM")
+                .part("rom1", "rom", 1, 5, "address-bits", "4", "data-bits", "7", "delay", "10", "content",
+                        content.format())
+                .part("k1", "constant", 1, 21).part("ds1", "seven-segment", 2, 8).net("k1.Y", "ds1.dp");
+        for (var bit = 1; bit <= 4; bit++) {
+            def.part("t" + bit, "note", 0, 6 * (bit - 1), "text", "Bit " + bit)
+                    .part("sw" + bit, "switch", 0, 6 * (bit - 1) + 3).net("sw" + bit + ".Y", "rom1.A" + (bit - 1));
+        }
+        for (var i = 0; i < 7; i++) {
+            def.net("rom1.D" + i, "ds1." + "abcdefg".charAt(i));
+        }
+        return def;
+    }
+
+    /// A 4-bit adder that also subtracts: the switch inverts B and adds 1, the two's complement of B. When
+    /// subtracting, Co is 1 if there is no borrow.
+    static Def adderSubtractor() {
+        final var def = new Def("adder-subtractor", "4-bit adder and subtractor");
+        final var invert = new ArrayList<String>();
+        for (var i = 0; i < 4; i++) {
+            final var a = 6 * i;
+            final var b = 27 + 6 * i;
+            def.part("ta" + i, "note", 0, a, "text", "A" + i).part("sw" + (i + 1), "switch", 0, a + 3)
+                    .part("tb" + i, "note", 0, b, "text", "B" + i).part("sw" + (i + 5), "switch", 0, b + 3)
+                    .part("u" + (i + 1), "xor", 1, b + 3)
+                    .net("sw" + (i + 1) + ".Y", "x1.A" + i).net("sw" + (i + 5) + ".Y", "u" + (i + 1) + ".A")
+                    .net("u" + (i + 1) + ".Y", "x1.B" + i);
+            invert.add("u" + (i + 1) + ".B");
+        }
+        invert.add("x1.Ci");
+        def.part("tm", "note", 0, 51, "text", "Subtract").part("sw9", "switch", 0, 54)
+                .net("sw9.Y", invert.toArray(String[]::new)).part("x1", "lib:adder-4bit", 2, 18);
+        final String[] outputs = {"S0", "S1", "S2", "S3", "Co"};
+        for (var i = 0; i < outputs.length; i++) {
+            def.part("ts" + i, "note", 3, 12 + 6 * i, "text", outputs[i])
+                    .part("d" + (i + 1), "led", 3, 15 + 6 * i, "color", i < 4 ? "red" : "yellow")
+                    .net("x1." + outputs[i], "d" + (i + 1) + ".A");
+        }
+        return def;
+    }
+
+    /// A running light: D flip-flops in a chain on a common clock. The NOR puts in a 1 when the first four are 0, so
+    /// that exactly one light is on, whatever the state at the start.
+    static Def shiftRegister() {
+        final var def = new Def("shift-register", "Running light with a shift register")
+                .part("por1", "power-on-reset", 0, 0).part("y1", "clock", 0, 6, "frequency", "2")
+                .part("u1", "nor", 6, 40, "inputs", "4").part("tp1", "probe", 6, 50, "name", "C");
+        final var clock = new ArrayList<String>();
+        final var reset = new ArrayList<String>();
+        for (var k = 1; k <= 5; k++) {
+            final var lane = k == 1 ? "" : "~";
+            def.part("x" + k, "lib:d-flipflop", k, 8 * (k - 1)).part("d" + k, "led", 6, 8 * (k - 1) + 1)
+                    .part("tp" + (k + 1), "probe", 6, 50 + 3 * k, "name", "Q" + k);
+            clock.add(lane + "x" + k + ".C");
+            reset.add(lane + "x" + k + ".R");
+            final var to = new ArrayList<>(List.of("d" + k + ".A", "tp" + (k + 1) + ".A"));
+            if (k < 5) {
+                to.add("x" + (k + 1) + ".D");
+                to.add("u1." + "ABCD".charAt(k - 1));
+            }
+            def.net("x" + k + ".Q", to.toArray(String[]::new));
+        }
+        clock.add("~tp1.A");
+        return def.net("y1.Y", clock.toArray(String[]::new)).net("por1.Y", reset.toArray(String[]::new))
+                .net("u1.Y", "~x1.D");
     }
 
     /// The pedestrian traffic light: the button sets the request latch, the controller counts while there is a
@@ -741,6 +912,93 @@ public final class LibraryGenerator {
                 .net("x3.G2", "x4.D4").net("x3.Z", "~n1.A")
                 .net("x4.Q0", "tl1.R").net("x4.Q1", "tl1.Y").net("x4.Q2", "tl1.G").net("x4.Q3", "tl2.R")
                 .net("x4.Q4", "tl2.G", "~o1.A");
+    }
+
+    /// Electronic dice: while the button is pressed, a fast clock drives a Johnson counter. Its six states change one
+    /// bit at a time, so that nothing glitches, and show 2, 1, 3, 5, 4 and 6: Q1 is the light in the center, Q3 one
+    /// diagonal. The two ORs behind the AND lengthen every pulse by a tick: the button can cut one down to a single
+    /// tick, which would set the flip-flops oscillating. The lights stand as on the face of a die.
+    static Def dice() {
+        return new Def("dice", "Electronic dice")
+                .part("por1", "power-on-reset", 0, 27)
+                .part("t1", "note", 0, 30, "text", "Roll").part("bt1", "button", 0, 33)
+                .part("y1", "clock", 0, 37, "frequency", "100")
+                .part("u1", "and", 1, 33).part("u4", "or", 2, 37).part("u5", "or", 3, 33)
+                .part("x1", "lib:d-flipflop", 4, 4).part("x2", "lib:d-flipflop", 5, 12)
+                .part("x3", "lib:d-flipflop", 6, 20)
+                .part("u2", "or", 7, 9).part("u3", "and", 7, 15)
+                .part("t2", "note", 8, 2, "text", "Number")
+                .part("d1", "led", 8, 7).part("d2", "led", 8, 13).part("d3", "led", 8, 19)
+                .part("d4", "led", 9, 13)
+                .part("d5", "led", 10, 7).part("d6", "led", 10, 13).part("d7", "led", 10, 19)
+                .net("bt1.Y", "u1.A").net("y1.Y", "u1.B")
+                .net("u1.Y", "u4.A", "u4.B", "u5.A").net("u4.Y", "u5.B")
+                .net("u5.Y", "x1.C", "x2.C", "x3.C").net("por1.Y", "x1.R", "x2.R", "x3.R")
+                .net("x1.Q", "x2.D", "d4.A").net("x1.nQ", "u2.A").net("x2.Q", "x3.D", "u2.B").net("x2.nQ", "u3.A")
+                .net("x3.Q", "u3.B", "d3.A", "d5.A").net("x3.nQ", "~x1.D")
+                .net("u2.Y", "d1.A", "d7.A").net("u3.Y", "d2.A", "d6.A");
+    }
+
+    /// The light of a staircase: a button on either floor sets the latch and holds the counter at 0; the counter
+    /// resets the latch after 8 clock cycles.
+    static Def staircaseLight() {
+        final var def = new Def("staircase-light", "Staircase light")
+                .part("t1", "note", 0, 0, "text", "Floor 1").part("bt1", "button", 0, 3)
+                .part("t2", "note", 0, 7, "text", "Floor 2").part("bt2", "button", 0, 10)
+                .part("por1", "power-on-reset", 0, 16).part("y1", "clock", 0, 22)
+                .part("u1", "or", 1, 5).part("u2", "or", 1, 14)
+                .part("x1", "lib:rs-latch-nor", 2, 6)
+                .part("u3", "or", 3, 10)
+                .part("x2", "lib:counter-4bit", 4, 10)
+                .part("d1", "led", 5, 3, "color", "yellow").part("d2", "led", 5, 8, "color", "yellow")
+                .part("tp1", "probe", 5, 14, "name", "Button").part("tp2", "probe", 5, 17, "name", "Light")
+                .net("bt1.Y", "u1.A").net("bt2.Y", "u1.B").net("por1.Y", "u2.B").net("y1.Y", "x2.C")
+                .net("u1.Y", "x1.S", "~u3.A", "~tp1.A").net("u2.Y", "x1.R")
+                .net("x1.Q", "d1.A", "d2.A", "tp2.A").net("x1.nQ", "u3.B").net("u3.Y", "x2.R");
+        for (var i = 0; i < 4; i++) {
+            final var probe = "tp" + (i + 3);
+            def.part(probe, "probe", 5, 20 + 3 * i, "name", "Q" + i, "group", "time", "bit", String.valueOf(i));
+            if (i < 3) {
+                def.net("x2.Q" + i, probe + ".A");
+            } else {
+                def.net("x2.Q" + i, probe + ".A", "~u2.A");
+            }
+        }
+        return def;
+    }
+
+    /// A lock that opens with the buttons 2, 4 and 1 in this order. Every press clocks all flip-flops: each takes over
+    /// the step before it if the right button is pressed, so that a wrong one clears the progress. A latch per button
+    /// keeps even a short press until the clock has come, which the OR delays until the inputs of the flip-flops have
+    /// settled; once the button is released, the AND clears the latches.
+    static Def combinationLock() {
+        final var def = new Def("combination-lock", "Combination lock");
+        final var clear = new ArrayList<String>();
+        for (var i = 0; i < 4; i++) {
+            final var button = "bt" + (i + 1);
+            final var latch = "x" + (i + 4);
+            def.part("t" + (i + 1), "note", 0, 6 * i, "text", String.valueOf(i + 1))
+                    .part(button, "button", 0, 6 * i + 3).part(latch, "lib:rs-latch-nor", 1, 6 * i + 3)
+                    .net(button + ".Y", latch + ".S", "u4." + "ABCD".charAt(i));
+            clear.add("~" + latch + ".R");
+        }
+        return def.part("por1", "power-on-reset", 0, 27)
+                .part("u4", "nor", 1, 41, "inputs", "4")
+                .part("u1", "or", 2, 31, "inputs", "4", "delay", "20")
+                .part("x1", "lib:d-flipflop", 3, 9).part("u5", "and", 3, 42, "delay", "10")
+                .part("d1", "led", 4, 6, "color", "yellow").part("u2", "and", 4, 10)
+                .part("x2", "lib:d-flipflop", 5, 11)
+                .part("d2", "led", 6, 7, "color", "yellow").part("u3", "and", 6, 12)
+                .part("x3", "lib:d-flipflop", 7, 13)
+                .part("t5", "note", 8, 0, "text", "Code: 2 4 1")
+                .part("t6", "note", 8, 8, "text", "Open").part("d3", "led", 8, 11, "color", "green")
+                .part("t7", "note", 8, 16, "text", "Locked").part("d4", "led", 8, 19)
+                .net("x4.Q", "u1.A", "u3.B").net("x5.Q", "u1.B", "x1.D").net("x6.Q", "u1.C")
+                .net("x7.Q", "u1.D", "u2.B")
+                .net("u1.Y", "x1.C", "x2.C", "x3.C", "u5.A").net("u4.Y", "u5.B")
+                .net("u5.Y", clear.toArray(String[]::new)).net("por1.Y", "x1.R", "x2.R", "x3.R")
+                .net("x1.Q", "d1.A", "u2.A").net("u2.Y", "x2.D").net("x2.Q", "d2.A", "u3.A").net("u3.Y", "x3.D")
+                .net("x3.Q", "d3.A").net("x3.nQ", "d4.A");
     }
 
     /// A controller that counts all the time, for the glitch at the transition from state 3 to 4: a ripple counter

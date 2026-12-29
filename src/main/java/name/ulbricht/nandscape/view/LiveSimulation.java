@@ -19,6 +19,10 @@ final class LiveSimulation {
     /// How long a new simulation runs right away, so that the values of the switches have arrived.
     private static final long SETTLE_TICKS = 10_000;
 
+    /// How long a button keeps a value at least. In slow motion a click can be shorter than a latch needs to take it
+    /// over, which would set the latch oscillating.
+    private static final long BUTTON_TICKS = 5;
+
     private final LongSupplier clock;
     private final AnalyzerViewModel analyzer;
     private long ticksPerSecond = Simulation.TICKS_PER_SECOND;
@@ -27,6 +31,8 @@ final class LiveSimulation {
     private boolean fading;
     /// The values the user gave switches and buttons, by path; they survive a restart.
     private final Map<String, Logic> sourceValues = new HashMap<>();
+    /// When each button changes last, by path, in ticks of the current simulation; may still be to come.
+    private final Map<String, Long> buttonChanges = new HashMap<>();
 
     /// Creates the state without a simulation.
     ///
@@ -44,6 +50,7 @@ final class LiveSimulation {
     void restart(final Compilation compilation, final long seed) {
         final var wasRunning = isRunning();
         final var simulation = new Simulation(compilation.netlist(), seed);
+        this.buttonChanges.clear();
         this.sourceValues.keySet().removeIf(path -> !isSource(compilation, path));
         this.sourceValues.forEach(simulation::set);
         this.analyzer.attach(Optional.of(compilation), Optional.of(simulation));
@@ -152,7 +159,18 @@ final class LiveSimulation {
                 .orElse(false);
     }
 
-    /// Operates a switch or button.
+    /// Presses or releases a button. The change waits until the button has kept its last value long enough.
+    void setButton(final String component, final Logic value) {
+        this.sourceValues.put(component, value);
+        this.run.map(Run::simulation).ifPresent(simulation -> {
+            final var last = this.buttonChanges.get(component);
+            final var tick = last == null ? simulation.time() : Math.max(simulation.time(), last + BUTTON_TICKS);
+            this.buttonChanges.put(component, tick);
+            simulation.set(component, value, tick);
+        });
+    }
+
+    /// Operates a switch.
     void setSource(final String component, final Logic value) {
         this.sourceValues.put(component, value);
         this.run.ifPresent(current -> current.simulation().set(component, value));

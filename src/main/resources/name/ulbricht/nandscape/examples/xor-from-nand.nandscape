@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<nandscape version="1" main="main">
+    <circuit id="main" name="XOR from four NAND">
+        <component id="t1" type="note" x="0" y="0">
+            <property name="text" value="A"/>
+        </component>
+        <component id="sw1" type="switch" x="0" y="3"/>
+        <component id="t2" type="note" x="0" y="8">
+            <property name="text" value="B"/>
+        </component>
+        <component id="sw2" type="switch" x="0" y="11"/>
+        <component id="u1" type="nand" x="9" y="6"/>
+        <component id="u2" type="nand" x="21" y="3"/>
+        <component id="u3" type="nand" x="21" y="9"/>
+        <component id="u4" type="nand" x="32" y="6"/>
+        <component id="u5" type="xor" x="9" y="15"/>
+        <component id="t3" type="note" x="42" y="4">
+            <property name="text" value="4 NAND"/>
+        </component>
+        <component id="d1" type="led" x="42" y="7"/>
+        <component id="t4" type="note" x="42" y="13">
+            <property name="text" value="XOR"/>
+        </component>
+        <component id="d2" type="led" x="42" y="16">
+            <property name="color" value="green"/>
+        </component>
+        <junction id="j1" x="6" y="7"/>
+        <junction id="j2" x="6" y="4"/>
+        <junction id="j3" x="7" y="12"/>
+        <junction id="j4" x="18" y="8"/>
+        <wire from="sw1.Y" to="j2"/>
+        <wire from="j2" to="j1"/>
+        <wire from="j2" to="u2.A"/>
+        <wire from="j1" to="u5.A">
+            <point x="6" y="16"/>
+        </wire>
+        <wire from="j1" to="u1.A"/>
+        <wire from="sw2.Y" to="j3"/>
+        <wire from="j3" to="u1.B">
+            <point x="7" y="9"/>
+        </wire>
+        <wire from="j3" to="u3.B"/>
+        <wire from="j3" to="u5.B">
+            <point x="7" y="18"/>
+        </wire>
+        <wire from="u1.Y" to="j4"/>
+        <wire from="j4" to="u2.B">
+            <point x="18" y="6"/>
+        </wire>
+        <wire from="j4" to="u3.A">
+            <point x="18" y="10"/>
+        </wire>
+        <wire from="u2.Y" to="u4.A">
+            <point x="29" y="5"/>
+            <point x="29" y="7"/>
+        </wire>
+        <wire from="u3.Y" to="u4.B">
+            <point x="30" y="11"/>
+            <point x="30" y="9"/>
+        </wire>
+        <wire from="u4.Y" to="d1.A"/>
+        <wire from="u5.Y" to="d2.A"/>
+    </circuit>
+</nandscape>

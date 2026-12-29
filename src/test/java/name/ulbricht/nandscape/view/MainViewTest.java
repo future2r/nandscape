@@ -21,6 +21,8 @@ import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.Menu;
+import javafx.scene.control.MenuItem;
 import javafx.scene.control.RadioMenuItem;
 import javafx.scene.control.ScrollBar;
 import javafx.scene.control.Tab;
@@ -159,6 +161,16 @@ class MainViewTest {
             board.toggleGlassBox("x1");
             window.layout();
             window.scene.snapshot(null);
+        });
+    }
+
+    @Test
+    void theMenuOffersEveryExample() throws Exception {
+        runOnFxThread(() -> {
+            final var window = new Window();
+            final var ids = window.<Menu>control("examplesMenu").getItems().stream()
+                    .flatMap(group -> ((Menu) group).getItems().stream()).map(MenuItem::getUserData).toList();
+            assertEquals(Examples.IDS, ids);
         });
     }
 

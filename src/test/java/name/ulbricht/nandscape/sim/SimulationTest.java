@@ -14,6 +14,7 @@ import static name.ulbricht.nandscape.sim.Logic.ZERO;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SimulationTest {
@@ -52,6 +53,18 @@ class SimulationTest {
         simulation.runUntilSettled();
 
         assertEquals(List.of(new Change("a", 100, ONE), new Change("y", 105, ZERO)), changes);
+    }
+
+    @Test
+    void aSourceCanChangeLaterButNotInThePast() {
+        final var simulation = new Simulation(Netlist.builder().source("a", "a", ZERO).build(), 1);
+        final var changes = record(simulation);
+        simulation.runUntil(10);
+        simulation.set("a", ONE, 15);
+        assertFalse(simulation.isSettled());
+        simulation.runUntil(20);
+        assertEquals(List.of(new Change("a", 15, ONE)), changes);
+        assertThrows(IllegalArgumentException.class, () -> simulation.set("a", ZERO, 19));
     }
 
     @Test

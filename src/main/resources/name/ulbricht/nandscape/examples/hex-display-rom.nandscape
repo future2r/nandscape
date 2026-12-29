@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<nandscape version="1" main="main">
+    <circuit id="main" name="Hexadecimal digit from a ROM">
+        <component id="rom1" type="rom" x="11" y="5">
+            <property name="address-bits" value="4"/>
+            <property name="data-bits" value="7"/>
+            <property name="delay" value="10"/>
+            <property name="content" value="3F 06 5B 4F 66 6D 7D 07 7F 6F 77 7C 39 5E 79 71"/>
+        </component>
+        <component id="k1" type="constant" x="11" y="21"/>
+        <component id="ds1" type="seven-segment" x="29" y="8"/>
+        <component id="t1" type="note" x="0" y="0">
+            <property name="text" value="Bit 1"/>
+        </component>
+        <component id="sw1" type="switch" x="0" y="3"/>
+        <component id="t2" type="note" x="0" y="6">
+            <property name="text" value="Bit 2"/>
+        </component>
+        <component id="sw2" type="switch" x="0" y="9"/>
+        <component id="t3" type="note" x="0" y="12">
+            <property name="text" value="Bit 3"/>
+        </component>
+        <component id="sw3" type="switch" x="0" y="15"/>
+        <component id="t4" type="note" x="0" y="18">
+            <property name="text" value="Bit 4"/>
+        </component>
+        <component id="sw4" type="switch" x="0" y="21"/>
+        <wire from="k1.Y" to="ds1.dp">
+            <point x="27" y="22"/>
+            <point x="27" y="16"/>
+        </wire>
+        <wire from="sw1.Y" to="rom1.A0">
+            <point x="6" y="4"/>
+            <point x="6" y="9"/>
+        </wire>
+        <wire from="sw2.Y" to="rom1.A1">
+            <point x="7" y="10"/>
+            <point x="7" y="11"/>
+        </wire>
+        <wire from="sw3.Y" to="rom1.A2">
+            <point x="8" y="16"/>
+            <point x="8" y="13"/>
+        </wire>
+        <wire from="sw4.Y" to="rom1.A3">
+            <point x="9" y="22"/>
+            <point x="9" y="15"/>
+        </wire>
+        <wire from="rom1.D0" to="ds1.a">
+            <point x="23" y="6"/>
+            <point x="23" y="9"/>
+        </wire>
+        <wire from="rom1.D1" to="ds1.b">
+            <point x="22" y="8"/>
+            <point x="22" y="10"/>
+        </wire>
+        <wire from="rom1.D2" to="ds1.c">
+            <point x="21" y="10"/>
+            <point x="21" y="11"/>
+        </wire>
+        <wire from="rom1.D3" to="ds1.d"/>
+        <wire from="rom1.D4" to="ds1.e">
+            <point x="24" y="14"/>
+            <point x="24" y="13"/>
+        </wire>
+        <wire from="rom1.D5" to="ds1.f">
+            <point x="25" y="16"/>
+            <point x="25" y="14"/>
+        </wire>
+        <wire from="rom1.D6" to="ds1.g">
+            <point x="26" y="18"/>
+            <point x="26" y="15"/>
+        </wire>
+    </circuit>
+</nandscape>

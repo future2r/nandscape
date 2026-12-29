@@ -1,0 +1,696 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<nandscape version="1" main="main">
+    <circuit id="main" name="Hexadecimal digit from NOT, AND and OR">
+        <component id="t1" type="note" x="0" y="1">
+            <property name="text" value="Bit 1"/>
+        </component>
+        <component id="sw1" type="switch" x="0" y="4"/>
+        <component id="n1" type="not" x="11" y="6"/>
+        <component id="t2" type="note" x="0" y="7">
+            <property name="text" value="Bit 2"/>
+        </component>
+        <component id="sw2" type="switch" x="0" y="10"/>
+        <component id="n2" type="not" x="11" y="12"/>
+        <component id="t3" type="note" x="0" y="13">
+            <property name="text" value="Bit 3"/>
+        </component>
+        <component id="sw3" type="switch" x="0" y="16"/>
+        <component id="n3" type="not" x="11" y="18"/>
+        <component id="t4" type="note" x="0" y="19">
+            <property name="text" value="Bit 4"/>
+        </component>
+        <component id="sw4" type="switch" x="0" y="22"/>
+        <component id="n4" type="not" x="11" y="24"/>
+        <component id="ta" type="note" x="63" y="30">
+            <property name="text" value="Segment a"/>
+        </component>
+        <component id="u1" type="and" x="28" y="30"/>
+        <component id="u2" type="and" x="28" y="36"/>
+        <component id="u3" type="and" x="28" y="42"/>
+        <component id="u4" type="and" x="28" y="48"/>
+        <component id="u5" type="and" x="28" y="54"/>
+        <component id="u6" type="and" x="40" y="55"/>
+        <component id="u7" type="and" x="28" y="60"/>
+        <component id="u8" type="and" x="40" y="61"/>
+        <component id="u9" type="or" x="63" y="33"/>
+        <component id="u10" type="or" x="63" y="45"/>
+        <component id="u11" type="or" x="63" y="58"/>
+        <component id="u12" type="or" x="79" y="39"/>
+        <component id="u13" type="or" x="94" y="48"/>
+        <component id="tb" type="note" x="63" y="68">
+            <property name="text" value="Segment b"/>
+        </component>
+        <component id="u14" type="and" x="28" y="68"/>
+        <component id="u15" type="and" x="28" y="74"/>
+        <component id="u16" type="and" x="28" y="80"/>
+        <component id="u17" type="and" x="40" y="81"/>
+        <component id="u18" type="and" x="28" y="86"/>
+        <component id="u19" type="and" x="40" y="87"/>
+        <component id="u20" type="and" x="28" y="92"/>
+        <component id="u21" type="and" x="40" y="93"/>
+        <component id="u22" type="or" x="63" y="71"/>
+        <component id="u23" type="or" x="63" y="84"/>
+        <component id="u24" type="or" x="79" y="77"/>
+        <component id="u25" type="or" x="94" y="85"/>
+        <component id="tc" type="note" x="63" y="100">
+            <property name="text" value="Segment c"/>
+        </component>
+        <component id="u26" type="and" x="28" y="100"/>
+        <component id="u27" type="and" x="28" y="106"/>
+        <component id="u28" type="and" x="28" y="112"/>
+        <component id="u29" type="and" x="28" y="118"/>
+        <component id="u30" type="and" x="28" y="124"/>
+        <component id="u31" type="or" x="63" y="103"/>
+        <component id="u32" type="or" x="63" y="115"/>
+        <component id="u33" type="or" x="79" y="109"/>
+        <component id="u34" type="or" x="94" y="116"/>
+        <component id="td" type="note" x="151" y="30">
+            <property name="text" value="Segment d"/>
+        </component>
+        <component id="u35" type="and" x="113" y="30"/>
+        <component id="u36" type="and" x="113" y="36"/>
+        <component id="u37" type="and" x="126" y="37"/>
+        <component id="u38" type="and" x="113" y="42"/>
+        <component id="u39" type="and" x="126" y="43"/>
+        <component id="u40" type="and" x="113" y="48"/>
+        <component id="u41" type="and" x="126" y="49"/>
+        <component id="u42" type="and" x="113" y="54"/>
+        <component id="u43" type="and" x="126" y="55"/>
+        <component id="u44" type="or" x="151" y="33"/>
+        <component id="u45" type="or" x="151" y="46"/>
+        <component id="u46" type="or" x="169" y="39"/>
+        <component id="u47" type="or" x="184" y="47"/>
+        <component id="te" type="note" x="151" y="62">
+            <property name="text" value="Segment e"/>
+        </component>
+        <component id="u48" type="and" x="113" y="62"/>
+        <component id="u49" type="and" x="113" y="68"/>
+        <component id="u50" type="and" x="113" y="74"/>
+        <component id="u51" type="and" x="113" y="80"/>
+        <component id="u52" type="or" x="151" y="65"/>
+        <component id="u53" type="or" x="151" y="77"/>
+        <component id="u54" type="or" x="169" y="71"/>
+        <component id="tf" type="note" x="151" y="88">
+            <property name="text" value="Segment f"/>
+        </component>
+        <component id="u55" type="and" x="113" y="88"/>
+        <component id="u56" type="and" x="113" y="94"/>
+        <component id="u57" type="and" x="113" y="100"/>
+        <component id="u58" type="and" x="113" y="106"/>
+        <component id="u59" type="and" x="113" y="112"/>
+        <component id="u60" type="and" x="126" y="113"/>
+        <component id="u61" type="or" x="151" y="91"/>
+        <component id="u62" type="or" x="151" y="103"/>
+        <component id="u63" type="or" x="169" y="97"/>
+        <component id="u64" type="or" x="184" y="105"/>
+        <component id="tg" type="note" x="151" y="120">
+            <property name="text" value="Segment g"/>
+        </component>
+        <component id="u65" type="and" x="113" y="120"/>
+        <component id="u66" type="and" x="113" y="126"/>
+        <component id="u67" type="and" x="113" y="132"/>
+        <component id="u68" type="and" x="113" y="138"/>
+        <component id="u69" type="and" x="113" y="144"/>
+        <component id="u70" type="and" x="126" y="145"/>
+        <component id="u71" type="or" x="151" y="123"/>
+        <component id="u72" type="or" x="151" y="135"/>
+        <component id="u73" type="or" x="169" y="129"/>
+        <component id="u74" type="or" x="184" y="137"/>
+        <component id="k1" type="constant" x="184" y="19"/>
+        <component id="ds1" type="seven-segment" x="200" y="12"/>
+        <junction id="j1" x="107" y="43"/>
+        <junction id="j2" x="24" y="5"/>
+        <junction id="j3" x="24" y="101"/>
+        <junction id="j4" x="24" y="81"/>
+        <junction id="j5" x="107" y="37"/>
+        <junction id="j6" x="24" y="55"/>
+        <junction id="j7" x="24" y="87"/>
+        <junction id="j8" x="6" y="5"/>
+        <junction id="j9" x="111" y="81"/>
+        <junction id="j10" x="111" y="97"/>
+        <junction id="j11" x="26" y="45"/>
+        <junction id="j12" x="26" y="49"/>
+        <junction id="j13" x="111" y="107"/>
+        <junction id="j14" x="111" y="55"/>
+        <junction id="j15" x="26" y="69"/>
+        <junction id="j16" x="26" y="8"/>
+        <junction id="j17" x="111" y="8"/>
+        <junction id="j18" x="111" y="77"/>
+        <junction id="j19" x="110" y="49"/>
+        <junction id="j20" x="110" y="63"/>
+        <junction id="j21" x="110" y="127"/>
+        <junction id="j22" x="25" y="11"/>
+        <junction id="j23" x="110" y="75"/>
+        <junction id="j24" x="7" y="11"/>
+        <junction id="j25" x="25" y="31"/>
+        <junction id="j26" x="110" y="89"/>
+        <junction id="j27" x="25" y="37"/>
+        <junction id="j28" x="110" y="39"/>
+        <junction id="j29" x="105" y="109"/>
+        <junction id="j30" x="105" y="14"/>
+        <junction id="j31" x="36" y="14"/>
+        <junction id="j32" x="105" y="115"/>
+        <junction id="j33" x="19" y="95"/>
+        <junction id="j34" x="19" y="63"/>
+        <junction id="j35" x="19" y="103"/>
+        <junction id="j36" x="105" y="33"/>
+        <junction id="j37" x="19" y="14"/>
+        <junction id="j38" x="108" y="45"/>
+        <junction id="j39" x="20" y="57"/>
+        <junction id="j40" x="108" y="113"/>
+        <junction id="j41" x="108" y="51"/>
+        <junction id="j42" x="8" y="17"/>
+        <junction id="j43" x="20" y="33"/>
+        <junction id="j44" x="108" y="95"/>
+        <junction id="j45" x="108" y="69"/>
+        <junction id="j46" x="20" y="17"/>
+        <junction id="j47" x="106" y="57"/>
+        <junction id="j48" x="37" y="20"/>
+        <junction id="j49" x="21" y="71"/>
+        <junction id="j50" x="21" y="75"/>
+        <junction id="j51" x="106" y="135"/>
+        <junction id="j52" x="21" y="20"/>
+        <junction id="j53" x="106" y="83"/>
+        <junction id="j54" x="106" y="20"/>
+        <junction id="j55" x="106" y="103"/>
+        <junction id="j56" x="21" y="51"/>
+        <junction id="j57" x="22" y="23"/>
+        <junction id="j58" x="22" y="89"/>
+        <junction id="j59" x="109" y="91"/>
+        <junction id="j60" x="109" y="31"/>
+        <junction id="j61" x="22" y="43"/>
+        <junction id="j62" x="109" y="101"/>
+        <junction id="j63" x="22" y="61"/>
+        <junction id="j64" x="109" y="123"/>
+        <junction id="j65" x="9" y="23"/>
+        <junction id="j66" x="109" y="65"/>
+        <junction id="j67" x="109" y="71"/>
+        <junction id="j68" x="38" y="58"/>
+        <junction id="j69" x="23" y="77"/>
+        <junction id="j70" x="121" y="116"/>
+        <junction id="j71" x="121" y="58"/>
+        <junction id="j72" x="23" y="26"/>
+        <junction id="j73" x="38" y="84"/>
+        <junction id="j74" x="23" y="39"/>
+        <junction id="j75" x="38" y="26"/>
+        <junction id="j76" x="23" y="109"/>
+        <junction id="j77" x="23" y="115"/>
+        <wire from="u5.Y" to="u6.A"/>
+        <wire from="u7.Y" to="u8.A"/>
+        <wire from="u1.Y" to="u9.A">
+            <point x="48" y="32"/>
+            <point x="48" y="34"/>
+        </wire>
+        <wire from="u2.Y" to="u9.B">
+            <point x="49" y="38"/>
+            <point x="49" y="36"/>
+        </wire>
+        <wire from="u3.Y" to="u10.A">
+            <point x="50" y="44"/>
+            <point x="50" y="46"/>
+        </wire>
+        <wire from="u4.Y" to="u10.B">
+            <point x="51" y="50"/>
+            <point x="51" y="48"/>
+        </wire>
+        <wire from="u6.Y" to="u11.A">
+            <point x="52" y="57"/>
+            <point x="52" y="59"/>
+        </wire>
+        <wire from="u8.Y" to="u11.B">
+            <point x="53" y="63"/>
+            <point x="53" y="61"/>
+        </wire>
+        <wire from="u9.Y" to="u12.A">
+            <point x="72" y="35"/>
+            <point x="72" y="40"/>
+        </wire>
+        <wire from="u10.Y" to="u12.B">
+            <point x="73" y="47"/>
+            <point x="73" y="42"/>
+        </wire>
+        <wire from="u12.Y" to="u13.A">
+            <point x="87" y="41"/>
+            <point x="87" y="49"/>
+        </wire>
+        <wire from="u11.Y" to="u13.B">
+            <point x="88" y="60"/>
+            <point x="88" y="51"/>
+        </wire>
+        <wire from="u13.Y" to="ds1.a">
+            <point x="104" y="50"/>
+            <point x="104" y="151"/>
+            <point x="192" y="151"/>
+            <point x="192" y="13"/>
+        </wire>
+        <wire from="u16.Y" to="u17.A"/>
+        <wire from="u18.Y" to="u19.A"/>
+        <wire from="u20.Y" to="u21.A"/>
+        <wire from="u14.Y" to="u22.A">
+            <point x="54" y="70"/>
+            <point x="54" y="72"/>
+        </wire>
+        <wire from="u15.Y" to="u22.B">
+            <point x="55" y="76"/>
+            <point x="55" y="74"/>
+        </wire>
+        <wire from="u17.Y" to="u23.A">
+            <point x="56" y="83"/>
+            <point x="56" y="85"/>
+        </wire>
+        <wire from="u19.Y" to="u23.B">
+            <point x="57" y="89"/>
+            <point x="57" y="87"/>
+        </wire>
+        <wire from="u22.Y" to="u24.A">
+            <point x="74" y="73"/>
+            <point x="74" y="78"/>
+        </wire>
+        <wire from="u23.Y" to="u24.B">
+            <point x="75" y="86"/>
+            <point x="75" y="80"/>
+        </wire>
+        <wire from="u24.Y" to="u25.A">
+            <point x="89" y="79"/>
+            <point x="89" y="86"/>
+        </wire>
+        <wire from="u21.Y" to="u25.B">
+            <point x="90" y="95"/>
+            <point x="90" y="88"/>
+        </wire>
+        <wire from="u25.Y" to="ds1.b">
+            <point x="103" y="87"/>
+            <point x="103" y="152"/>
+            <point x="193" y="152"/>
+            <point x="193" y="14"/>
+        </wire>
+        <wire from="u26.Y" to="u31.A">
+            <point x="58" y="102"/>
+            <point x="58" y="104"/>
+        </wire>
+        <wire from="u27.Y" to="u31.B">
+            <point x="59" y="108"/>
+            <point x="59" y="106"/>
+        </wire>
+        <wire from="u28.Y" to="u32.A">
+            <point x="60" y="114"/>
+            <point x="60" y="116"/>
+        </wire>
+        <wire from="u29.Y" to="u32.B">
+            <point x="61" y="120"/>
+            <point x="61" y="118"/>
+        </wire>
+        <wire from="u31.Y" to="u33.A">
+            <point x="76" y="105"/>
+            <point x="76" y="110"/>
+        </wire>
+        <wire from="u32.Y" to="u33.B">
+            <point x="77" y="117"/>
+            <point x="77" y="112"/>
+        </wire>
+        <wire from="u33.Y" to="u34.A">
+            <point x="91" y="111"/>
+            <point x="91" y="117"/>
+        </wire>
+        <wire from="u30.Y" to="u34.B">
+            <point x="92" y="126"/>
+            <point x="92" y="119"/>
+        </wire>
+        <wire from="u34.Y" to="ds1.c">
+            <point x="102" y="118"/>
+            <point x="102" y="153"/>
+            <point x="194" y="153"/>
+            <point x="194" y="15"/>
+        </wire>
+        <wire from="u36.Y" to="u37.A"/>
+        <wire from="u38.Y" to="u39.A"/>
+        <wire from="u40.Y" to="u41.A"/>
+        <wire from="u42.Y" to="u43.A"/>
+        <wire from="u35.Y" to="u44.A">
+            <point x="134" y="32"/>
+            <point x="134" y="34"/>
+        </wire>
+        <wire from="u37.Y" to="u44.B">
+            <point x="135" y="39"/>
+            <point x="135" y="36"/>
+        </wire>
+        <wire from="u39.Y" to="u45.A">
+            <point x="136" y="45"/>
+            <point x="136" y="47"/>
+        </wire>
+        <wire from="u41.Y" to="u45.B">
+            <point x="137" y="51"/>
+            <point x="137" y="49"/>
+        </wire>
+        <wire from="u44.Y" to="u46.A">
+            <point x="160" y="35"/>
+            <point x="160" y="40"/>
+        </wire>
+        <wire from="u45.Y" to="u46.B">
+            <point x="161" y="48"/>
+            <point x="161" y="42"/>
+        </wire>
+        <wire from="u46.Y" to="u47.A">
+            <point x="177" y="41"/>
+            <point x="177" y="48"/>
+        </wire>
+        <wire from="u43.Y" to="u47.B">
+            <point x="178" y="57"/>
+            <point x="178" y="50"/>
+        </wire>
+        <wire from="u47.Y" to="ds1.d">
+            <point x="195" y="49"/>
+            <point x="195" y="16"/>
+        </wire>
+        <wire from="u48.Y" to="u52.A">
+            <point x="138" y="64"/>
+            <point x="138" y="66"/>
+        </wire>
+        <wire from="u49.Y" to="u52.B">
+            <point x="139" y="70"/>
+            <point x="139" y="68"/>
+        </wire>
+        <wire from="u50.Y" to="u53.A">
+            <point x="140" y="76"/>
+            <point x="140" y="78"/>
+        </wire>
+        <wire from="u51.Y" to="u53.B">
+            <point x="141" y="82"/>
+            <point x="141" y="80"/>
+        </wire>
+        <wire from="u52.Y" to="u54.A">
+            <point x="162" y="67"/>
+            <point x="162" y="72"/>
+        </wire>
+        <wire from="u53.Y" to="u54.B">
+            <point x="163" y="79"/>
+            <point x="163" y="74"/>
+        </wire>
+        <wire from="u54.Y" to="ds1.e">
+            <point x="196" y="73"/>
+            <point x="196" y="17"/>
+        </wire>
+        <wire from="u59.Y" to="u60.A"/>
+        <wire from="u55.Y" to="u61.A">
+            <point x="142" y="90"/>
+            <point x="142" y="92"/>
+        </wire>
+        <wire from="u56.Y" to="u61.B">
+            <point x="143" y="96"/>
+            <point x="143" y="94"/>
+        </wire>
+        <wire from="u57.Y" to="u62.A">
+            <point x="144" y="102"/>
+            <point x="144" y="104"/>
+        </wire>
+        <wire from="u58.Y" to="u62.B">
+            <point x="145" y="108"/>
+            <point x="145" y="106"/>
+        </wire>
+        <wire from="u61.Y" to="u63.A">
+            <point x="164" y="93"/>
+            <point x="164" y="98"/>
+        </wire>
+        <wire from="u62.Y" to="u63.B">
+            <point x="165" y="105"/>
+            <point x="165" y="100"/>
+        </wire>
+        <wire from="u63.Y" to="u64.A">
+            <point x="179" y="99"/>
+            <point x="179" y="106"/>
+        </wire>
+        <wire from="u60.Y" to="u64.B">
+            <point x="180" y="115"/>
+            <point x="180" y="108"/>
+        </wire>
+        <wire from="u64.Y" to="ds1.f">
+            <point x="197" y="107"/>
+            <point x="197" y="18"/>
+        </wire>
+        <wire from="u69.Y" to="u70.A"/>
+        <wire from="u65.Y" to="u71.A">
+            <point x="146" y="122"/>
+            <point x="146" y="124"/>
+        </wire>
+        <wire from="u66.Y" to="u71.B">
+            <point x="147" y="128"/>
+            <point x="147" y="126"/>
+        </wire>
+        <wire from="u67.Y" to="u72.A">
+            <point x="148" y="134"/>
+            <point x="148" y="136"/>
+        </wire>
+        <wire from="u68.Y" to="u72.B">
+            <point x="149" y="140"/>
+            <point x="149" y="138"/>
+        </wire>
+        <wire from="u71.Y" to="u73.A">
+            <point x="166" y="125"/>
+            <point x="166" y="130"/>
+        </wire>
+        <wire from="u72.Y" to="u73.B">
+            <point x="167" y="137"/>
+            <point x="167" y="132"/>
+        </wire>
+        <wire from="u73.Y" to="u74.A">
+            <point x="181" y="131"/>
+            <point x="181" y="138"/>
+        </wire>
+        <wire from="u70.Y" to="u74.B">
+            <point x="182" y="147"/>
+            <point x="182" y="140"/>
+        </wire>
+        <wire from="u74.Y" to="ds1.g">
+            <point x="198" y="139"/>
+            <point x="198" y="19"/>
+        </wire>
+        <wire from="k1.Y" to="ds1.dp"/>
+        <wire from="sw1.Y" to="j8"/>
+        <wire from="j8" to="n1.A">
+            <point x="6" y="8"/>
+        </wire>
+        <wire from="j8" to="j2"/>
+        <wire from="j2" to="j5">
+            <point x="107" y="5"/>
+        </wire>
+        <wire from="j2" to="j6"/>
+        <wire from="j6" to="j4"/>
+        <wire from="j6" to="u5.A"/>
+        <wire from="j4" to="j7"/>
+        <wire from="j4" to="u16.A"/>
+        <wire from="j7" to="j3"/>
+        <wire from="j7" to="u18.A"/>
+        <wire from="j3" to="u27.A">
+            <point x="24" y="107"/>
+        </wire>
+        <wire from="j3" to="u26.A"/>
+        <wire from="j5" to="j1"/>
+        <wire from="j5" to="u36.A"/>
+        <wire from="j1" to="u65.A">
+            <point x="107" y="121"/>
+        </wire>
+        <wire from="j1" to="u38.A"/>
+        <wire from="n1.Y" to="j16"/>
+        <wire from="j16" to="j17"/>
+        <wire from="j16" to="j11"/>
+        <wire from="j11" to="u3.B"/>
+        <wire from="j11" to="j12"/>
+        <wire from="j12" to="u4.A"/>
+        <wire from="j12" to="j15"/>
+        <wire from="j15" to="u14.A"/>
+        <wire from="j15" to="u20.A">
+            <point x="26" y="93"/>
+        </wire>
+        <wire from="j17" to="j14"/>
+        <wire from="j17" to="u41.B">
+            <point x="124" y="8"/>
+            <point x="124" y="52"/>
+        </wire>
+        <wire from="j14" to="j18"/>
+        <wire from="j14" to="u42.A"/>
+        <wire from="j18" to="j9"/>
+        <wire from="j18" to="u50.B"/>
+        <wire from="j9" to="j10"/>
+        <wire from="j9" to="u51.A"/>
+        <wire from="j10" to="j13"/>
+        <wire from="j10" to="u56.B"/>
+        <wire from="j13" to="u66.B">
+            <point x="111" y="129"/>
+        </wire>
+        <wire from="j13" to="u58.A"/>
+        <wire from="sw2.Y" to="j24"/>
+        <wire from="j24" to="n2.A">
+            <point x="7" y="14"/>
+        </wire>
+        <wire from="j24" to="j22"/>
+        <wire from="j22" to="j28">
+            <point x="110" y="11"/>
+        </wire>
+        <wire from="j22" to="j25"/>
+        <wire from="j25" to="j27"/>
+        <wire from="j25" to="u1.A"/>
+        <wire from="j27" to="u2.A"/>
+        <wire from="j27" to="u16.B">
+            <point x="25" y="83"/>
+        </wire>
+        <wire from="j28" to="j19"/>
+        <wire from="j28" to="u36.B"/>
+        <wire from="j19" to="j20"/>
+        <wire from="j19" to="u40.A"/>
+        <wire from="j20" to="j23"/>
+        <wire from="j20" to="u48.A"/>
+        <wire from="j23" to="j26"/>
+        <wire from="j23" to="u50.A"/>
+        <wire from="j26" to="j21"/>
+        <wire from="j26" to="u55.A"/>
+        <wire from="j21" to="u67.A">
+            <point x="110" y="133"/>
+        </wire>
+        <wire from="j21" to="u66.A"/>
+        <wire from="n2.Y" to="j37"/>
+        <wire from="j37" to="j31"/>
+        <wire from="j37" to="j34"/>
+        <wire from="j34" to="j33"/>
+        <wire from="j34" to="u7.B"/>
+        <wire from="j33" to="j35"/>
+        <wire from="j33" to="u20.B"/>
+        <wire from="j35" to="u30.A">
+            <point x="19" y="125"/>
+        </wire>
+        <wire from="j35" to="u26.B"/>
+        <wire from="j31" to="u19.B">
+            <point x="36" y="90"/>
+        </wire>
+        <wire from="j31" to="j30"/>
+        <wire from="j30" to="u39.B">
+            <point x="123" y="14"/>
+            <point x="123" y="46"/>
+        </wire>
+        <wire from="j30" to="j36"/>
+        <wire from="j36" to="j29"/>
+        <wire from="j36" to="u35.B"/>
+        <wire from="j29" to="j32"/>
+        <wire from="j29" to="u58.B"/>
+        <wire from="j32" to="u69.B">
+            <point x="105" y="147"/>
+        </wire>
+        <wire from="j32" to="u59.B"/>
+        <wire from="sw3.Y" to="j42"/>
+        <wire from="j42" to="n3.A">
+            <point x="8" y="20"/>
+        </wire>
+        <wire from="j42" to="j46"/>
+        <wire from="j46" to="j38">
+            <point x="108" y="17"/>
+        </wire>
+        <wire from="j46" to="j43"/>
+        <wire from="j43" to="j39"/>
+        <wire from="j43" to="u1.B"/>
+        <wire from="j39" to="u28.A">
+            <point x="20" y="113"/>
+        </wire>
+        <wire from="j39" to="u5.B"/>
+        <wire from="j38" to="j41"/>
+        <wire from="j38" to="u38.B"/>
+        <wire from="j41" to="j45"/>
+        <wire from="j41" to="u40.B"/>
+        <wire from="j45" to="j44"/>
+        <wire from="j45" to="u49.A"/>
+        <wire from="j44" to="j40"/>
+        <wire from="j44" to="u56.A"/>
+        <wire from="j40" to="u69.A">
+            <point x="108" y="145"/>
+        </wire>
+        <wire from="j40" to="u59.A"/>
+        <wire from="n3.Y" to="j52"/>
+        <wire from="j52" to="j56"/>
+        <wire from="j52" to="j48"/>
+        <wire from="j56" to="j49"/>
+        <wire from="j56" to="u4.B"/>
+        <wire from="j49" to="j50"/>
+        <wire from="j49" to="u14.B"/>
+        <wire from="j50" to="u15.A"/>
+        <wire from="j50" to="u29.B">
+            <point x="21" y="121"/>
+        </wire>
+        <wire from="j48" to="u8.B">
+            <point x="37" y="64"/>
+        </wire>
+        <wire from="j48" to="j54"/>
+        <wire from="j54" to="j47"/>
+        <wire from="j54" to="u37.B">
+            <point x="122" y="20"/>
+            <point x="122" y="40"/>
+        </wire>
+        <wire from="j47" to="j53"/>
+        <wire from="j47" to="u42.B"/>
+        <wire from="j53" to="j55"/>
+        <wire from="j53" to="u51.B"/>
+        <wire from="j55" to="j51"/>
+        <wire from="j55" to="u57.B"/>
+        <wire from="j51" to="u68.B">
+            <point x="106" y="141"/>
+        </wire>
+        <wire from="j51" to="u67.B"/>
+        <wire from="sw4.Y" to="j65"/>
+        <wire from="j65" to="n4.A">
+            <point x="9" y="26"/>
+        </wire>
+        <wire from="j65" to="j57"/>
+        <wire from="j57" to="j60">
+            <point x="109" y="23"/>
+        </wire>
+        <wire from="j57" to="j61"/>
+        <wire from="j61" to="u3.A"/>
+        <wire from="j61" to="j63"/>
+        <wire from="j63" to="u7.A"/>
+        <wire from="j63" to="j58"/>
+        <wire from="j58" to="u18.B"/>
+        <wire from="j58" to="u29.A">
+            <point x="22" y="119"/>
+        </wire>
+        <wire from="j60" to="j66"/>
+        <wire from="j60" to="u35.A"/>
+        <wire from="j66" to="j67"/>
+        <wire from="j66" to="u48.B"/>
+        <wire from="j67" to="j59"/>
+        <wire from="j67" to="u49.B"/>
+        <wire from="j59" to="j62"/>
+        <wire from="j59" to="u55.B"/>
+        <wire from="j62" to="j64"/>
+        <wire from="j62" to="u57.A"/>
+        <wire from="j64" to="u68.A">
+            <point x="109" y="139"/>
+        </wire>
+        <wire from="j64" to="u65.B"/>
+        <wire from="n4.Y" to="j72"/>
+        <wire from="j72" to="j74"/>
+        <wire from="j72" to="j75"/>
+        <wire from="j74" to="u2.B"/>
+        <wire from="j74" to="j69"/>
+        <wire from="j69" to="u15.B"/>
+        <wire from="j69" to="j76"/>
+        <wire from="j76" to="j77"/>
+        <wire from="j76" to="u27.B"/>
+        <wire from="j77" to="u30.B">
+            <point x="23" y="127"/>
+        </wire>
+        <wire from="j77" to="u28.B"/>
+        <wire from="j75" to="j71">
+            <point x="121" y="26"/>
+        </wire>
+        <wire from="j75" to="j68"/>
+        <wire from="j68" to="j73"/>
+        <wire from="j68" to="u6.B"/>
+        <wire from="j73" to="u21.B">
+            <point x="38" y="96"/>
+        </wire>
+        <wire from="j73" to="u17.B"/>
+        <wire from="j71" to="j70"/>
+        <wire from="j71" to="u43.B"/>
+        <wire from="j70" to="u70.B">
+            <point x="121" y="148"/>
+        </wire>
+        <wire from="j70" to="u60.B"/>
+    </circuit>
+</nandscape>

@@ -40,21 +40,45 @@
                     <MenuItem text="%menu.file.new" onAction="#handleNew" accelerator="Shortcut+N" />
                     <MenuItem text="%menu.file.open" onAction="#handleOpen" accelerator="Shortcut+O" />
                     <Menu fx:id="recentMenu" text="%menu.file.recent" />
-                    <Menu text="%menu.file.examples">
-                        <MenuItem text="%example.counter-with-display" userData="counter-with-display"
-                            onAction="#handleExample" />
-                        <MenuItem text="%example.nor-latch" userData="nor-latch" onAction="#handleExample" />
-                        <MenuItem text="%example.adder-with-switches" userData="adder-with-switches"
-                            onAction="#handleExample" />
-                        <MenuItem text="%example.traffic-light" userData="traffic-light" onAction="#handleExample" />
-                        <SeparatorMenuItem />
-                        <MenuItem text="%example.glitch-ripple" userData="glitch-ripple" onAction="#handleExample" />
-                        <MenuItem text="%example.glitch-synchronous" userData="glitch-synchronous"
-                            onAction="#handleExample" />
-                        <MenuItem text="%example.glitch-register" userData="glitch-register"
-                            onAction="#handleExample" />
-                        <SeparatorMenuItem />
-                        <MenuItem text="%example.rom-matrix" userData="rom-matrix" onAction="#handleExample" />
+                    <Menu fx:id="examplesMenu" text="%menu.file.examples">
+                        <Menu text="%menu.file.examples.gates">
+                            <MenuItem text="%example.xor-from-nand" userData="xor-from-nand"
+                                onAction="#handleExample" />
+                            <MenuItem text="%example.adder-with-switches" userData="adder-with-switches"
+                                onAction="#handleExample" />
+                            <MenuItem text="%example.adder-subtractor" userData="adder-subtractor"
+                                onAction="#handleExample" />
+                        </Menu>
+                        <Menu text="%menu.file.examples.displays">
+                            <MenuItem text="%example.hex-display" userData="hex-display" onAction="#handleExample" />
+                            <MenuItem text="%example.hex-display-rom" userData="hex-display-rom"
+                                onAction="#handleExample" />
+                            <MenuItem text="%example.rom-matrix" userData="rom-matrix" onAction="#handleExample" />
+                        </Menu>
+                        <Menu text="%menu.file.examples.memory">
+                            <MenuItem text="%example.nor-latch" userData="nor-latch" onAction="#handleExample" />
+                            <MenuItem text="%example.shift-register" userData="shift-register"
+                                onAction="#handleExample" />
+                            <MenuItem text="%example.counter-with-display" userData="counter-with-display"
+                                onAction="#handleExample" />
+                        </Menu>
+                        <Menu text="%menu.file.examples.controllers">
+                            <MenuItem text="%example.traffic-light" userData="traffic-light"
+                                onAction="#handleExample" />
+                            <MenuItem text="%example.dice" userData="dice" onAction="#handleExample" />
+                            <MenuItem text="%example.staircase-light" userData="staircase-light"
+                                onAction="#handleExample" />
+                            <MenuItem text="%example.combination-lock" userData="combination-lock"
+                                onAction="#handleExample" />
+                        </Menu>
+                        <Menu text="%menu.file.examples.glitches">
+                            <MenuItem text="%example.glitch-ripple" userData="glitch-ripple"
+                                onAction="#handleExample" />
+                            <MenuItem text="%example.glitch-synchronous" userData="glitch-synchronous"
+                                onAction="#handleExample" />
+                            <MenuItem text="%example.glitch-register" userData="glitch-register"
+                                onAction="#handleExample" />
+                        </Menu>
                     </Menu>
                     <SeparatorMenuItem />
                     <MenuItem text="%menu.file.save" onAction="#handleSave" accelerator="Shortcut+S" />

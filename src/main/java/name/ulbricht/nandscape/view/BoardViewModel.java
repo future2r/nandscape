@@ -703,7 +703,7 @@ public final class BoardViewModel {
             }
             case OPERATE -> {
                 this.mode = Mode.NONE;
-                this.pressedButton.ifPresent(path -> this.simulation.setSource(path, Logic.ZERO));
+                this.pressedButton.ifPresent(path -> this.simulation.setButton(path, Logic.ZERO));
                 this.pressedButton = Optional.empty();
             }
             case NONE, WIRE_CLICK -> {
@@ -967,7 +967,7 @@ public final class BoardViewModel {
             final var value = value(new Endpoint.PinEnd(component.id(), "Y"));
             this.simulation.setSource(path, value == Logic.ONE ? Logic.ZERO : Logic.ONE);
         } else if (component.is(PrimitiveType.BUTTON)) {
-            this.simulation.setSource(path, Logic.ONE);
+            this.simulation.setButton(path, Logic.ONE);
             this.pressedButton = Optional.of(path);
             this.mode = Mode.OPERATE;
         } else {

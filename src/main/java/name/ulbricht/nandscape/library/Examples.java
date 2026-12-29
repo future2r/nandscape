@@ -14,8 +14,11 @@ import name.ulbricht.nandscape.model.Project;
 public final class Examples {
 
     /// The ids of the examples, in the order the menu shows them.
-    public static final List<String> IDS = List.of("counter-with-display", "nor-latch", "adder-with-switches",
-            "traffic-light", "glitch-ripple", "glitch-synchronous", "glitch-register", "rom-matrix");
+    public static final List<String> IDS = List.of("xor-from-nand", "adder-with-switches", "adder-subtractor",
+            "hex-display", "hex-display-rom", "rom-matrix",
+            "nor-latch", "shift-register", "counter-with-display",
+            "traffic-light", "dice", "staircase-light", "combination-lock",
+            "glitch-ripple", "glitch-synchronous", "glitch-register");
 
     private static final String FOLDER = "/name/ulbricht/nandscape/examples/";
 
